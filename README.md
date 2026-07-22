@@ -29,6 +29,10 @@ Demo mode uses template-based AI email drafts (no OpenAI key needed) and logs em
 - Recurring schedules (retainers / payment plans) that auto-generate invoices via the daily cron
 - Follow-up engine with priority scoring (low → critical based on age + amount) and manual priority overrides
 - AI-generated follow-up emails with tone control (friendly / professional / firm) — a human always reviews and hits send
+- **Client-replied pause**: pause all follow-ups for a client (3 / 7 / 14 days or a custom date); paused items are hidden from the queue and auto-resurface when the pause expires (logged to the activity feed)
+- **Contact-frequency guardrail**: a per-workspace minimum number of days between emails to the same client (Settings; default 4, 0 disables); a repeat send inside the window is held with a "Send anyway" override
+- **Instant reminder cancellation**: marking an invoice paid, cancelled, or deleted retires its pending reminders in the same transaction (not on the next daily sweep); partial payments stay in the chase flow and drafts show the outstanding balance
+- **Relationship-aware tone warning**: a non-blocking nudge before a firm / high-priority email to a client who reliably pays on time, with one-click "Switch to friendly draft" or "Send as is"
 - Email templates (per-type + custom)
 - Multi-user workspaces: owners invite teammates by email and can remove members from Settings → Team
 - Invite-only signup gated by an `approved_emails` allowlist
