@@ -38,11 +38,13 @@ export function SettingsForm({ user, profile, org, followUpRules }: SettingsForm
     e.preventDefault()
     if (!org) return
     const form = new FormData(e.currentTarget)
+    const rawMinDays = parseInt(form.get('min_days_between_contacts') as string)
+    const minDays = Number.isNaN(rawMinDays) ? 0 : Math.min(14, Math.max(0, rawMinDays))
     startTransition(async () => {
       const supabase = createClient()
       const { error } = await supabase
         .from('organizations')
-        .update({ name: form.get('org_name') as string })
+        .update({ name: form.get('org_name') as string, min_days_between_contacts: minDays })
         .eq('id', org.id)
       if (error) toast.error('Failed to save')
       else toast.success('Organization updated')
@@ -116,6 +118,20 @@ export function SettingsForm({ user, profile, org, followUpRules }: SettingsForm
               <div className="space-y-1.5">
                 <Label>Business type</Label>
                 <Input value={org.business_type} disabled className="capitalize" />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="min_days_between_contacts">Minimum days between emails to the same client</Label>
+                <Input
+                  id="min_days_between_contacts"
+                  name="min_days_between_contacts"
+                  type="number"
+                  min={0}
+                  max={14}
+                  defaultValue={org.min_days_between_contacts}
+                />
+                <p className="text-xs text-muted-foreground">
+                  Duebird holds a reminder if the client was emailed within this many days. Set to 0 to disable.
+                </p>
               </div>
               <Button type="submit" disabled={isPending}>Save organization</Button>
             </form>

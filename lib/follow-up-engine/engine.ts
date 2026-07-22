@@ -117,6 +117,15 @@ export function proposalNeedsFollowUp(
 }
 
 // =============================================================================
+// CLIENT PAUSE: is the client on an active "client replied" pause right now?
+// Kept here (not inline in a component) so the time read stays out of render —
+// the repo's react-hooks/purity rule forbids Date.now()/new Date() in render.
+// =============================================================================
+export function isClientPaused(pausedUntil: string | null | undefined, now = new Date()): boolean {
+  return !!pausedUntil && new Date(pausedUntil).getTime() > now.getTime()
+}
+
+// =============================================================================
 // GHOSTED LEAD: needs follow-up?
 // =============================================================================
 export function clientIsGhosted(

@@ -140,6 +140,7 @@ export interface Organization {
   owner_id: string
   business_type: 'consulting' | 'agency' | 'freelance' | 'cdfi'
   settings: Json
+  min_days_between_contacts: number
   created_at: string
   updated_at: string
 }
@@ -169,6 +170,8 @@ export interface Client {
   notes: string | null
   tags: string[]
   last_contact_date: string | null
+  paused_until: string | null
+  pause_reason: string | null
   created_at: string
   updated_at: string
 }
@@ -215,6 +218,7 @@ export interface Invoice {
   payment_link: string | null
   notes: string | null
   last_reminder_date: string | null
+  paid_at: string | null
   recurring_schedule_id: string | null
   created_at: string
   updated_at: string
@@ -329,6 +333,8 @@ export type ActivityType =
   | 'proposal_lost'
   | 'client_created'
   | 'client_updated'
+  | 'client_paused'
+  | 'client_resumed'
   | 'followup_completed'
   | 'followup_skipped'
   | 'schedule_created'
@@ -366,6 +372,11 @@ export interface EmailContext {
   sentDate?: string | null
   daysOverdue?: number
   paymentLink?: string | null
+  // Entity ids let the send route stamp last_contact / last_reminder timestamps
+  // and attribute the activity. Not used for drafting.
+  clientId?: string
+  invoiceId?: string
+  proposalId?: string
 }
 
 export type ActionState =

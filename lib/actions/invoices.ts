@@ -97,8 +97,12 @@ export async function updateInvoiceAction(id: string, _prevState: ActionState, f
     description: `Invoice ${data.invoice_number} updated → ${newStatus}`,
   })
 
+  // paid/cancelled transitions retire pending reminders via DB trigger — refresh
+  // the queue and dashboard so they drop immediately, not next sweep.
   revalidatePath('/invoices')
   revalidatePath(`/invoices/${id}`)
+  revalidatePath('/follow-ups')
+  revalidatePath('/dashboard')
   redirect(`/invoices/${id}`)
 }
 
@@ -147,8 +151,11 @@ export async function markInvoicePaidAction(id: string) {
     metadata: { amount: invoice.amount },
   })
 
+  // Pending reminders for this invoice are retired in the same transaction by
+  // the DB trigger — refresh the queue so they vanish without a sweep.
   revalidatePath('/invoices')
   revalidatePath(`/invoices/${id}`)
+  revalidatePath('/follow-ups')
   revalidatePath('/dashboard')
   return { success: true }
 }
@@ -186,6 +193,7 @@ export async function deleteInvoiceAction(id: string) {
   })
 
   revalidatePath('/invoices')
+  revalidatePath('/follow-ups')
   revalidatePath('/dashboard')
   redirect('/invoices')
 }

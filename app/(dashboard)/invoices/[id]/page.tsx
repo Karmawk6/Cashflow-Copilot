@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 import { requireOrgOrRedirect } from '@/lib/supabase/guards'
 import { formatCurrency, formatDate, daysAgo } from '@/lib/utils'
 import { isPastDue } from '@/lib/follow-up-engine/engine'
+import { getGoodPayerByClient } from '@/lib/follow-up-engine/good-payer'
 import { updateInvoiceAction } from '@/lib/actions/invoices'
 import { InvoiceForm } from '@/components/invoices/invoice-form'
 import { Button } from '@/components/ui/button'
@@ -43,6 +44,9 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
   const overdue = isPastDue(invoice.due_date) && invoice.status !== 'paid'
   const daysOverdueCount = overdue ? daysAgo(invoice.due_date) : 0
 
+  const goodPayerInfo = (await getGoodPayerByClient(supabase, org.id, [invoice.client_id])).get(invoice.client_id)
+  const goodPayer = goodPayerInfo?.isGoodPayer ? { onTimeStreak: goodPayerInfo.onTimeStreak } : null
+
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-4">
@@ -65,8 +69,12 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
             <>
               <AiEmailButton
                 type={daysOverdueCount > 14 ? 'final_nudge' : daysOverdueCount > 7 ? 'second_reminder' : 'invoice_reminder'}
+                priority={invoice.priority}
+                goodPayer={goodPayer}
                 clientName={client?.company_name ?? ''}
                 clientEmail={client?.email}
+                clientId={invoice.client_id}
+                invoiceId={invoice.id}
                 amount={invoice.amount - invoice.amount_paid}
                 currency={invoice.currency}
                 invoiceNumber={invoice.invoice_number}
