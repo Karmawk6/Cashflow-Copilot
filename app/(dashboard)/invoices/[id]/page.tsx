@@ -4,12 +4,14 @@ import { createClient } from '@/lib/supabase/server'
 import { requireOrgOrRedirect } from '@/lib/supabase/guards'
 import { formatCurrency, formatDate, daysAgo } from '@/lib/utils'
 import { isPastDue } from '@/lib/follow-up-engine/engine'
+import { getGoodPayerByClient } from '@/lib/follow-up-engine/good-payer'
 import { updateInvoiceAction } from '@/lib/actions/invoices'
 import { InvoiceForm } from '@/components/invoices/invoice-form'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { InvoiceStatusBadge } from '@/components/shared/status-badge'
 import { PriorityBadge } from '@/components/shared/priority-badge'
+import { SourceBadge } from '@/components/shared/source-badge'
 import { AiEmailButton } from '@/components/shared/ai-email-button'
 import { MarkPaidButton } from '@/components/invoices/mark-paid-button'
 import { DeleteInvoiceButton } from '@/components/invoices/delete-invoice-button'
@@ -43,6 +45,9 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
   const overdue = isPastDue(invoice.due_date) && invoice.status !== 'paid'
   const daysOverdueCount = overdue ? daysAgo(invoice.due_date) : 0
 
+  const goodPayerInfo = (await getGoodPayerByClient(supabase, org.id, [invoice.client_id])).get(invoice.client_id)
+  const goodPayer = goodPayerInfo?.isGoodPayer ? { onTimeStreak: goodPayerInfo.onTimeStreak } : null
+
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-4">
@@ -57,6 +62,7 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
           <div className="flex items-center gap-3 mt-2">
             <InvoiceStatusBadge status={invoice.status} />
             <PriorityBadge priority={invoice.priority} />
+            <SourceBadge source={invoice.source} />
             <span className="text-sm text-muted-foreground">{client?.company_name}</span>
           </div>
         </div>
@@ -65,8 +71,12 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
             <>
               <AiEmailButton
                 type={daysOverdueCount > 14 ? 'final_nudge' : daysOverdueCount > 7 ? 'second_reminder' : 'invoice_reminder'}
+                priority={invoice.priority}
+                goodPayer={goodPayer}
                 clientName={client?.company_name ?? ''}
                 clientEmail={client?.email}
+                clientId={invoice.client_id}
+                invoiceId={invoice.id}
                 amount={invoice.amount - invoice.amount_paid}
                 currency={invoice.currency}
                 invoiceNumber={invoice.invoice_number}
@@ -74,7 +84,7 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
                 daysOverdue={daysOverdueCount}
                 paymentLink={invoice.payment_link}
               />
-              <MarkPaidButton invoiceId={id} />
+              {invoice.source !== 'quickbooks' && <MarkPaidButton invoiceId={id} />}
             </>
           )}
           <DeleteInvoiceButton invoiceId={id} invoiceNumber={invoice.invoice_number} />

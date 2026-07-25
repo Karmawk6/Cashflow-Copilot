@@ -14,6 +14,8 @@ CREATE TABLE IF NOT EXISTS organizations (
   owner_id UUID REFERENCES auth.users(id) ON DELETE CASCADE NOT NULL,
   business_type TEXT DEFAULT 'consulting' CHECK (business_type IN ('consulting', 'agency', 'freelance', 'cdfi')),
   settings JSONB DEFAULT '{}',
+  -- Minimum days between outbound emails to the same client (0 disables).
+  min_days_between_contacts INTEGER NOT NULL DEFAULT 4 CHECK (min_days_between_contacts BETWEEN 0 AND 14),
   created_at TIMESTAMPTZ DEFAULT NOW(),
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
@@ -47,6 +49,10 @@ CREATE TABLE IF NOT EXISTS clients (
   notes TEXT,
   tags TEXT[] DEFAULT '{}',
   last_contact_date TIMESTAMPTZ,
+  -- Manual "client replied" pause: no new follow-ups are queued while
+  -- paused_until is in the future; existing ones are hidden behind a badge.
+  paused_until TIMESTAMPTZ,
+  pause_reason TEXT,
   created_at TIMESTAMPTZ DEFAULT NOW(),
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
@@ -92,6 +98,8 @@ CREATE TABLE IF NOT EXISTS invoices (
   payment_link TEXT,
   notes TEXT,
   last_reminder_date TIMESTAMPTZ,
+  -- Stamped by a trigger when status becomes 'paid' (cleared if reopened).
+  paid_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ DEFAULT NOW(),
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
@@ -121,7 +129,7 @@ CREATE TABLE IF NOT EXISTS follow_up_events (
   client_id UUID REFERENCES clients(id) ON DELETE SET NULL,
   invoice_id UUID REFERENCES invoices(id) ON DELETE SET NULL,
   proposal_id UUID REFERENCES proposals(id) ON DELETE SET NULL,
-  type TEXT NOT NULL CHECK (type IN ('invoice_reminder', 'proposal_followup', 'ghosted_checkin')),
+  type TEXT NOT NULL CHECK (type IN ('invoice_reminder', 'proposal_followup', 'ghosted_checkin', 'payment_upcoming')),
   status TEXT DEFAULT 'pending' CHECK (status IN ('pending', 'sent', 'completed', 'skipped')),
   priority TEXT DEFAULT 'medium' CHECK (priority IN ('low', 'medium', 'high', 'critical')),
   due_date TIMESTAMPTZ,
@@ -193,6 +201,72 @@ CREATE TRIGGER update_follow_up_events_updated_at
   BEFORE UPDATE ON follow_up_events FOR EACH ROW EXECUTE PROCEDURE update_updated_at_column();
 CREATE TRIGGER update_follow_up_rules_updated_at
   BEFORE UPDATE ON follow_up_rules FOR EACH ROW EXECUTE PROCEDURE update_updated_at_column();
+
+-- =============================================================================
+-- INVOICE PAID-AT + FOLLOW-UP CANCELLATION TRIGGERS
+-- Cancelling reminders happens in the same transaction as the status change,
+-- on every write path — not left for the next daily sweep.
+-- =============================================================================
+
+-- Stamp paid_at when an invoice transitions into 'paid'; clear it if reopened.
+-- An explicitly supplied paid_at is respected (lets backfills/tests seed dates).
+CREATE OR REPLACE FUNCTION public.stamp_invoice_paid_at()
+RETURNS TRIGGER AS $$
+BEGIN
+  IF NEW.status = 'paid' THEN
+    IF NEW.paid_at IS NULL AND (TG_OP = 'INSERT' OR OLD.status IS DISTINCT FROM 'paid') THEN
+      NEW.paid_at := NOW();
+    END IF;
+  ELSE
+    IF TG_OP = 'UPDATE' AND OLD.status = 'paid' THEN
+      NEW.paid_at := NULL;
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SET search_path = public, pg_temp;
+
+DROP TRIGGER IF EXISTS trg_stamp_invoice_paid_at ON invoices;
+CREATE TRIGGER trg_stamp_invoice_paid_at
+  BEFORE INSERT OR UPDATE ON invoices
+  FOR EACH ROW EXECUTE FUNCTION public.stamp_invoice_paid_at();
+
+-- Retire pending reminders when an invoice is paid/cancelled. Skipped (not
+-- deleted) to keep an audit trail. 'partially_paid' stays in the chase flow.
+CREATE OR REPLACE FUNCTION public.retire_invoice_follow_ups()
+RETURNS TRIGGER AS $$
+BEGIN
+  UPDATE follow_up_events
+  SET status = 'skipped',
+      notes = 'Auto-skipped: invoice ' || NEW.status
+  WHERE invoice_id = NEW.id
+    AND status = 'pending';
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SET search_path = public, pg_temp;
+
+DROP TRIGGER IF EXISTS trg_retire_invoice_follow_ups ON invoices;
+CREATE TRIGGER trg_retire_invoice_follow_ups
+  AFTER UPDATE ON invoices
+  FOR EACH ROW
+  WHEN (NEW.status IN ('paid', 'cancelled') AND OLD.status IS DISTINCT FROM NEW.status)
+  EXECUTE FUNCTION public.retire_invoice_follow_ups();
+
+-- On delete the FK is ON DELETE SET NULL, so pending reminders would dangle.
+CREATE OR REPLACE FUNCTION public.delete_invoice_follow_ups()
+RETURNS TRIGGER AS $$
+BEGIN
+  DELETE FROM follow_up_events
+  WHERE invoice_id = OLD.id
+    AND status = 'pending';
+  RETURN OLD;
+END;
+$$ LANGUAGE plpgsql SET search_path = public, pg_temp;
+
+DROP TRIGGER IF EXISTS trg_delete_invoice_follow_ups ON invoices;
+CREATE TRIGGER trg_delete_invoice_follow_ups
+  BEFORE DELETE ON invoices
+  FOR EACH ROW EXECUTE FUNCTION public.delete_invoice_follow_ups();
 
 -- =============================================================================
 -- INVITATIONS (multi-user workspaces)

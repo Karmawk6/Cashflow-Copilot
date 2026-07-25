@@ -9,7 +9,7 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Input } from '@/components/ui/input'
 import { toast } from 'sonner'
-import type { EmailTone, EmailContext } from '@/types/database'
+import type { EmailTone, EmailContext, Priority } from '@/types/database'
 
 type DraftSource = 'template' | 'ai'
 
@@ -17,9 +17,15 @@ interface AiEmailModalProps {
   open: boolean
   onClose: () => void
   context: EmailContext
+  /** Advisory: days since this client was last emailed (contact-frequency). */
+  heldDaysAgo?: number
+  /** Priority of the underlying item — drives the relationship-aware warning. */
+  priority?: Priority
+  /** Good-payer info for the client, or null when not a good payer. */
+  goodPayer?: { onTimeStreak: number } | null
 }
 
-export function AiEmailModal({ open, onClose, context }: AiEmailModalProps) {
+export function AiEmailModal({ open, onClose, context, heldDaysAgo, priority, goodPayer }: AiEmailModalProps) {
   const [source, setSource] = useState<DraftSource>('template')
   const [tone, setTone] = useState<EmailTone>('professional')
   const [subject, setSubject] = useState('')
@@ -28,14 +34,22 @@ export function AiEmailModal({ open, onClose, context }: AiEmailModalProps) {
   const [loading, setLoading] = useState(false)
   const [generated, setGenerated] = useState(false)
   const [sending, setSending] = useState(false)
+  const [heldPanel, setHeldPanel] = useState<{ daysSince: number } | null>(null)
+  const [toneWarnOpen, setToneWarnOpen] = useState(false)
+  const [toneChoice, setToneChoice] = useState<string | null>(null)
 
-  const generate = async (nextSource: DraftSource = source) => {
+  // Relationship-aware tone warning: a firm/high/critical email to a client who
+  // reliably pays on time. Non-blocking — the send always remains available.
+  const shouldWarnTone =
+    !!goodPayer && goodPayer.onTimeStreak >= 3 && (tone === 'firm' || priority === 'high' || priority === 'critical')
+
+  const generate = async (nextSource: DraftSource = source, nextTone: EmailTone = tone) => {
     setLoading(true)
     try {
       const res = await fetch('/api/ai/generate-email', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...context, tone, source: nextSource }),
+        body: JSON.stringify({ ...context, tone: nextTone, source: nextSource }),
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || 'Generation failed')
@@ -55,13 +69,16 @@ export function AiEmailModal({ open, onClose, context }: AiEmailModalProps) {
     toast.success('Copied to clipboard')
   }
 
-  const sendEmail = async () => {
+  const sendEmail = async (override = false, choice: string | null = toneChoice) => {
     if (!context.clientEmail) {
       toast.error('No email address for this client')
       return
     }
     setSending(true)
     try {
+      const toneWarning = choice
+        ? { fired: true, choice, streak: goodPayer?.onTimeStreak ?? 0 }
+        : undefined
       const res = await fetch('/api/emails/send', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -70,9 +87,18 @@ export function AiEmailModal({ open, onClose, context }: AiEmailModalProps) {
           subject,
           body,
           context,
+          override,
+          toneWarning,
         }),
       })
       const data = await res.json().catch(() => ({}))
+
+      // Contact-frequency guardrail: the client was emailed too recently. Show
+      // the hold inline with a "Send anyway" override rather than erroring out.
+      if (res.status === 409 && data.held) {
+        setHeldPanel({ daysSince: data.daysSince ?? 0 })
+        return
+      }
       if (!res.ok) throw new Error(data.error || 'Send failed')
 
       // Be honest about what actually happened — a demo "send" is not a send.
@@ -94,11 +120,37 @@ export function AiEmailModal({ open, onClose, context }: AiEmailModalProps) {
     }
   }
 
+  // Send button: interpose the tone warning once, before actually sending.
+  const handleSend = () => {
+    if (shouldWarnTone && toneChoice === null) {
+      setToneWarnOpen(true)
+      return
+    }
+    sendEmail(!!heldPanel)
+  }
+
+  const switchToFriendly = () => {
+    setTone('friendly')
+    setToneChoice('switched_to_friendly')
+    setToneWarnOpen(false)
+    // Regenerate immediately with the softer tone for review before sending.
+    generate(source, 'friendly')
+  }
+
+  const sendAsIs = () => {
+    setToneChoice('send_as_is')
+    setToneWarnOpen(false)
+    sendEmail(!!heldPanel, 'send_as_is')
+  }
+
   const handleClose = () => {
     setGenerated(false)
     setSubject('')
     setBody('')
     setTemplateName(null)
+    setHeldPanel(null)
+    setToneWarnOpen(false)
+    setToneChoice(null)
     onClose()
   }
 
@@ -177,6 +229,39 @@ export function AiEmailModal({ open, onClose, context }: AiEmailModalProps) {
               </div>
             </div>
           )}
+
+          {toneWarnOpen && (
+            <div className="rounded-lg border border-primary/40 bg-primary/5 px-4 py-3 text-sm space-y-2">
+              <p className="text-foreground">
+                {context.clientName} has paid their last {goodPayer?.onTimeStreak} invoices on time. Consider a softer tone.
+              </p>
+              <div className="flex gap-2">
+                <Button size="sm" onClick={switchToFriendly} disabled={loading}>
+                  Switch to friendly draft
+                </Button>
+                <Button size="sm" variant="outline" onClick={sendAsIs} disabled={sending}>
+                  Send as is
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {heldPanel ? (
+            <div className="rounded-lg border border-warning/40 bg-warning/10 px-4 py-3 text-sm">
+              <p className="font-medium text-foreground">
+                Held — {context.clientName} was contacted {heldPanel.daysSince} day{heldPanel.daysSince === 1 ? '' : 's'} ago
+              </p>
+              <p className="text-muted-foreground mt-0.5">
+                Sending again so soon may be too much. Use “Send anyway” if you’re sure.
+              </p>
+            </div>
+          ) : (
+            heldDaysAgo != null && (
+              <p className="text-xs text-warning">
+                Heads up: this client was contacted {heldDaysAgo} day{heldDaysAgo === 1 ? '' : 's'} ago.
+              </p>
+            )
+          )}
         </div>
 
         <DialogFooter className="gap-2">
@@ -186,9 +271,9 @@ export function AiEmailModal({ open, onClose, context }: AiEmailModalProps) {
                 <Copy className="h-4 w-4 mr-2" /> Copy
               </Button>
               {context.clientEmail && (
-                <Button onClick={sendEmail} disabled={sending}>
+                <Button onClick={handleSend} disabled={sending}>
                   <Send className="h-4 w-4 mr-2" />
-                  {sending ? 'Sending...' : 'Send email'}
+                  {sending ? 'Sending...' : heldPanel ? 'Send anyway' : 'Send email'}
                 </Button>
               )}
             </>

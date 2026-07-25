@@ -1,13 +1,8 @@
 import { NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { jsonError } from '@/lib/api/http'
-import {
-  invoiceNeedsFollowUp,
-  proposalNeedsFollowUp,
-} from '@/lib/follow-up-engine/engine'
-import { generateDueInvoices } from '@/lib/follow-up-engine/recurring'
-import { syncInvoiceStatusAndPriority, syncProposalStatusAndPriority } from '@/lib/follow-up-engine/sync'
-import type { RecurringSchedule } from '@/types/database'
+import { sweepOrg } from '@/lib/follow-up-engine/sweep'
+import { syncQuickbooksOrg } from '@/lib/quickbooks/sync'
 
 // Vercel Cron: configured in vercel.json, runs daily.
 // Vercel sends `Authorization: Bearer ${CRON_SECRET}`; the x-cron-secret header
@@ -30,115 +25,30 @@ export async function GET(request: Request) {
 
   const supabase = createAdminClient()
 
-  const { data: organizations } = await supabase.from('organizations').select('id')
+  const { data: organizations } = await supabase.from('organizations').select('id, quickbooks_sync_enabled')
   if (!organizations) return NextResponse.json({ processed: 0 })
 
   let totalCreated = 0
   let totalUpdated = 0
   let totalGenerated = 0
+  let qboImported = 0
+  let qboUpdated = 0
 
   for (const org of organizations) {
-    // ------------------------------------------------------------------
-    // 1) Recurring schedules → generate invoices that are (about to be) due
-    // ------------------------------------------------------------------
-    const { data: schedules } = await supabase
-      .from('recurring_schedules')
-      .select('*')
-      .eq('organization_id', org.id)
-      .eq('status', 'active')
+    const { created, updated, generated } = await sweepOrg(supabase, org.id, { includeRecurring: true })
+    totalCreated += created
+    totalUpdated += updated
+    totalGenerated += generated
 
-    for (const schedule of schedules ?? []) {
-      const { generated } = await generateDueInvoices(supabase, schedule as RecurringSchedule)
-      totalGenerated += generated
-    }
-
-    // ------------------------------------------------------------------
-    // 2) Invoices → escalate priorities, mark overdue, queue reminders
-    // ------------------------------------------------------------------
-    const [{ data: invoices }, { data: proposals }] = await Promise.all([
-      supabase
-        .from('invoices')
-        .select('*')
-        .eq('organization_id', org.id)
-        .in('status', ['sent', 'overdue', 'partially_paid']),
-      supabase
-        .from('proposals')
-        .select('*')
-        .eq('organization_id', org.id)
-        .in('status', ['sent', 'viewed', 'follow_up_due']),
-    ])
-
-    const now = new Date().toISOString()
-
-    for (const invoice of invoices ?? []) {
-      const { status: newStatus, priority: newPriority, changed } = await syncInvoiceStatusAndPriority(supabase, invoice)
-      const isNowOverdue = newStatus === 'overdue' && invoice.status !== 'overdue'
-
-      if (changed) totalUpdated++
-
-      if (isNowOverdue) {
-        // A pending "upcoming payment" heads-up is moot once the payment is
-        // missed — retire it so the overdue reminder replaces it.
-        await supabase
-          .from('follow_up_events')
-          .update({ status: 'skipped', notes: 'Superseded: payment became overdue' })
-          .eq('invoice_id', invoice.id)
-          .eq('type', 'payment_upcoming')
-          .eq('status', 'pending')
-      }
-
-      if (invoiceNeedsFollowUp(invoice.due_date, invoice.status, invoice.last_reminder_date)) {
-        const { data: existing } = await supabase
-          .from('follow_up_events')
-          .select('id')
-          .eq('invoice_id', invoice.id)
-          .eq('type', 'invoice_reminder')
-          .eq('status', 'pending')
-          .maybeSingle()
-
-        if (!existing) {
-          await supabase.from('follow_up_events').insert({
-            organization_id: org.id,
-            client_id: invoice.client_id,
-            invoice_id: invoice.id,
-            type: 'invoice_reminder',
-            status: 'pending',
-            priority: newPriority,
-            due_date: now,
-          })
-          totalCreated++
-        }
-      }
-    }
-
-    // ------------------------------------------------------------------
-    // 3) Proposals → escalate stale ones and queue follow-ups
-    // ------------------------------------------------------------------
-    for (const proposal of proposals ?? []) {
-      const { priority: newPriority, changed } = await syncProposalStatusAndPriority(supabase, proposal)
-      if (changed) totalUpdated++
-
-      if (proposalNeedsFollowUp(proposal.sent_date, proposal.status, proposal.last_follow_up_date, proposal.follow_up_cadence_days)) {
-        const { data: existing } = await supabase
-          .from('follow_up_events')
-          .select('id')
-          .eq('proposal_id', proposal.id)
-          .eq('type', 'proposal_followup')
-          .eq('status', 'pending')
-          .maybeSingle()
-
-        if (!existing) {
-          await supabase.from('follow_up_events').insert({
-            organization_id: org.id,
-            client_id: proposal.client_id,
-            proposal_id: proposal.id,
-            type: 'proposal_followup',
-            status: 'pending',
-            priority: newPriority,
-            due_date: now,
-          })
-          totalCreated++
-        }
+    // Piggyback the daily QBO import for pilot workspaces with a connection.
+    // Per-org try/catch so one bad connection never aborts the whole cron.
+    if (org.quickbooks_sync_enabled) {
+      try {
+        const qbo = await syncQuickbooksOrg(supabase, org.id)
+        qboImported += qbo.imported
+        qboUpdated += qbo.updated
+      } catch (err) {
+        console.error(`QuickBooks sync failed for org ${org.id}:`, err)
       }
     }
   }
@@ -149,6 +59,8 @@ export async function GET(request: Request) {
     invoicesGenerated: totalGenerated,
     followUpsCreated: totalCreated,
     recordsUpdated: totalUpdated,
+    quickbooksImported: qboImported,
+    quickbooksUpdated: qboUpdated,
     timestamp: new Date().toISOString(),
   })
 }

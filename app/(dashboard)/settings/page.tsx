@@ -6,6 +6,9 @@ import { AppearanceCard } from '@/components/settings/appearance-card'
 import { TeamSection } from '@/components/settings/team-section'
 import { GmailConnectionCard } from '@/components/settings/gmail-connection'
 import { gmailOauthConfigured } from '@/lib/gmail/oauth'
+import { QuickbooksConnectionCard } from '@/components/settings/quickbooks-connection'
+import { QuickbooksReview } from '@/components/settings/quickbooks-review'
+import { quickbooksConfigured } from '@/lib/quickbooks/oauth'
 import { CsvImport } from '@/components/shared/csv-import'
 import { DemoSeedButton } from '@/components/shared/demo-seed-button'
 
@@ -17,9 +20,18 @@ export default async function SettingsPage() {
   if (!user) redirect('/login')
 
   const isOwner = org ? org.owner_id === user.id : false
+  const qboEnabled = Boolean(org?.quickbooks_sync_enabled)
 
-  const [{ data: profile }, { data: followUpRules }, { data: members }, { data: invitations }, { data: gmailConnection }] =
-    await Promise.all([
+  const [
+    { data: profile },
+    { data: followUpRules },
+    { data: members },
+    { data: invitations },
+    { data: gmailConnection },
+    { data: quickbooksConnection },
+    { data: quickbooksPending },
+    { data: quickbooksClients },
+  ] = await Promise.all([
       supabase.from('profiles').select('*').eq('id', user.id).single(),
       org
         ? supabase.from('follow_up_rules').select('*').eq('organization_id', org.id)
@@ -44,6 +56,25 @@ export default async function SettingsPage() {
         .select('gmail_address, status')
         .eq('user_id', user.id)
         .maybeSingle(),
+      // QuickBooks: never select token columns — only connection status.
+      org && qboEnabled
+        ? supabase
+            .from('quickbooks_connections')
+            .select('realm_id, status, last_synced_at')
+            .eq('organization_id', org.id)
+            .maybeSingle()
+        : Promise.resolve({ data: null }),
+      org && qboEnabled
+        ? supabase
+            .from('quickbooks_customer_links')
+            .select('id, qbo_display_name, qbo_email')
+            .eq('organization_id', org.id)
+            .eq('status', 'pending')
+            .order('created_at')
+        : Promise.resolve({ data: [] }),
+      org && qboEnabled
+        ? supabase.from('clients').select('id, company_name').eq('organization_id', org.id).order('company_name')
+        : Promise.resolve({ data: [] }),
     ])
 
   return (
@@ -69,6 +100,20 @@ export default async function SettingsPage() {
             connection={gmailConnection as { gmail_address: string; status: 'active' | 'error' }}
           />
         </Suspense>
+      )}
+      {/* QuickBooks: pilots only — rendered solely when the workspace flag is on. */}
+      {org && qboEnabled && (
+        <Suspense>
+          <QuickbooksConnectionCard
+            configured={quickbooksConfigured()}
+            connection={
+              quickbooksConnection as { realm_id: string; status: 'active' | 'error'; last_synced_at: string | null } | null
+            }
+          />
+        </Suspense>
+      )}
+      {org && qboEnabled && (
+        <QuickbooksReview pending={quickbooksPending ?? []} clients={quickbooksClients ?? []} />
       )}
       {org && (
         <TeamSection

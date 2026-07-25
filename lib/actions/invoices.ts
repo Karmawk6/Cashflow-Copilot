@@ -63,6 +63,34 @@ export async function createInvoiceAction(_prevState: ActionState, formData: For
 export async function updateInvoiceAction(id: string, _prevState: ActionState, formData: FormData): Promise<ActionState> {
   const { supabase, org } = await requireOrgOrRedirect('/login')
 
+  // Load provenance first: imported (QuickBooks) invoices have QBO-owned
+  // amount/status/dates that are read-only here — persist only the Duebird-side
+  // fields (priority override, payment link, notes), ignoring the rest.
+  const { data: existing } = await supabase
+    .from('invoices')
+    .select('source, due_date, status, invoice_number')
+    .eq('id', id)
+    .eq('organization_id', org.id)
+    .single()
+  if (!existing) return { error: 'Invoice not found' }
+
+  if (existing.source === 'quickbooks') {
+    const { error } = await supabase
+      .from('invoices')
+      .update({
+        ...parsePriority(formData, existing.due_date, existing.status),
+        payment_link: (formData.get('payment_link') as string) || null,
+        notes: (formData.get('notes') as string) || null,
+      })
+      .eq('id', id)
+      .eq('organization_id', org.id)
+    if (error) return { error: error.message }
+
+    revalidatePath('/invoices')
+    revalidatePath(`/invoices/${id}`)
+    redirect(`/invoices/${id}`)
+  }
+
   const dueDate = formData.get('due_date') as string
   const newStatus = (formData.get('status') as InvoiceStatus) || 'draft'
 
@@ -97,8 +125,12 @@ export async function updateInvoiceAction(id: string, _prevState: ActionState, f
     description: `Invoice ${data.invoice_number} updated → ${newStatus}`,
   })
 
+  // paid/cancelled transitions retire pending reminders via DB trigger — refresh
+  // the queue and dashboard so they drop immediately, not next sweep.
   revalidatePath('/invoices')
   revalidatePath(`/invoices/${id}`)
+  revalidatePath('/follow-ups')
+  revalidatePath('/dashboard')
   redirect(`/invoices/${id}`)
 }
 
@@ -123,12 +155,18 @@ export async function markInvoicePaidAction(id: string) {
 
   const { data: invoice, error: fetchError } = await supabase
     .from('invoices')
-    .select('invoice_number, amount')
+    .select('invoice_number, amount, source')
     .eq('id', id)
     .eq('organization_id', org.id)
     .single()
 
   if (fetchError || !invoice) return { error: 'Invoice not found' }
+
+  // QuickBooks owns payment status for imported invoices — mark it paid in QBO
+  // and it syncs down. Blocking here keeps the read-only contract intact.
+  if (invoice.source === 'quickbooks') {
+    return { error: 'This invoice is managed in QuickBooks — mark it paid there and it will sync down.' }
+  }
 
   const { error } = await supabase
     .from('invoices')
@@ -147,8 +185,11 @@ export async function markInvoicePaidAction(id: string) {
     metadata: { amount: invoice.amount },
   })
 
+  // Pending reminders for this invoice are retired in the same transaction by
+  // the DB trigger — refresh the queue so they vanish without a sweep.
   revalidatePath('/invoices')
   revalidatePath(`/invoices/${id}`)
+  revalidatePath('/follow-ups')
   revalidatePath('/dashboard')
   return { success: true }
 }
@@ -186,6 +227,7 @@ export async function deleteInvoiceAction(id: string) {
   })
 
   revalidatePath('/invoices')
+  revalidatePath('/follow-ups')
   revalidatePath('/dashboard')
   redirect('/invoices')
 }
