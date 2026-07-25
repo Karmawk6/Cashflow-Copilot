@@ -41,7 +41,7 @@ export default defineConfig({
     },
     {
       name: 'app',
-      testMatch: ['client-pause.spec.ts', 'contact-frequency.spec.ts', 'mark-paid.spec.ts', 'tone-warning.spec.ts'],
+      testMatch: ['client-pause.spec.ts', 'contact-frequency.spec.ts', 'mark-paid.spec.ts', 'tone-warning.spec.ts', 'quickbooks.spec.ts'],
       dependencies: ['setup'],
       use: { storageState: STORAGE_STATE_PATH },
     },

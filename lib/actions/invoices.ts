@@ -63,6 +63,34 @@ export async function createInvoiceAction(_prevState: ActionState, formData: For
 export async function updateInvoiceAction(id: string, _prevState: ActionState, formData: FormData): Promise<ActionState> {
   const { supabase, org } = await requireOrgOrRedirect('/login')
 
+  // Load provenance first: imported (QuickBooks) invoices have QBO-owned
+  // amount/status/dates that are read-only here — persist only the Duebird-side
+  // fields (priority override, payment link, notes), ignoring the rest.
+  const { data: existing } = await supabase
+    .from('invoices')
+    .select('source, due_date, status, invoice_number')
+    .eq('id', id)
+    .eq('organization_id', org.id)
+    .single()
+  if (!existing) return { error: 'Invoice not found' }
+
+  if (existing.source === 'quickbooks') {
+    const { error } = await supabase
+      .from('invoices')
+      .update({
+        ...parsePriority(formData, existing.due_date, existing.status),
+        payment_link: (formData.get('payment_link') as string) || null,
+        notes: (formData.get('notes') as string) || null,
+      })
+      .eq('id', id)
+      .eq('organization_id', org.id)
+    if (error) return { error: error.message }
+
+    revalidatePath('/invoices')
+    revalidatePath(`/invoices/${id}`)
+    redirect(`/invoices/${id}`)
+  }
+
   const dueDate = formData.get('due_date') as string
   const newStatus = (formData.get('status') as InvoiceStatus) || 'draft'
 
@@ -127,12 +155,18 @@ export async function markInvoicePaidAction(id: string) {
 
   const { data: invoice, error: fetchError } = await supabase
     .from('invoices')
-    .select('invoice_number, amount')
+    .select('invoice_number, amount, source')
     .eq('id', id)
     .eq('organization_id', org.id)
     .single()
 
   if (fetchError || !invoice) return { error: 'Invoice not found' }
+
+  // QuickBooks owns payment status for imported invoices — mark it paid in QBO
+  // and it syncs down. Blocking here keeps the read-only contract intact.
+  if (invoice.source === 'quickbooks') {
+    return { error: 'This invoice is managed in QuickBooks — mark it paid there and it will sync down.' }
+  }
 
   const { error } = await supabase
     .from('invoices')

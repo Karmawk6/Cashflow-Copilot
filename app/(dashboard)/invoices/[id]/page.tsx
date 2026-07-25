@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { InvoiceStatusBadge } from '@/components/shared/status-badge'
 import { PriorityBadge } from '@/components/shared/priority-badge'
+import { SourceBadge } from '@/components/shared/source-badge'
 import { AiEmailButton } from '@/components/shared/ai-email-button'
 import { MarkPaidButton } from '@/components/invoices/mark-paid-button'
 import { DeleteInvoiceButton } from '@/components/invoices/delete-invoice-button'
@@ -61,6 +62,7 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
           <div className="flex items-center gap-3 mt-2">
             <InvoiceStatusBadge status={invoice.status} />
             <PriorityBadge priority={invoice.priority} />
+            <SourceBadge source={invoice.source} />
             <span className="text-sm text-muted-foreground">{client?.company_name}</span>
           </div>
         </div>
@@ -82,7 +84,7 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
                 daysOverdue={daysOverdueCount}
                 paymentLink={invoice.payment_link}
               />
-              <MarkPaidButton invoiceId={id} />
+              {invoice.source !== 'quickbooks' && <MarkPaidButton invoiceId={id} />}
             </>
           )}
           <DeleteInvoiceButton invoiceId={id} invoiceNumber={invoice.invoice_number} />
