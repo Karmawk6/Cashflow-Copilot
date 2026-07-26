@@ -1,0 +1,4 @@
+Company,Invoice #,Amount,Due Date
+Acme Corp,CUR-001,"$1,234.56",2025-05-01
+Acme Corp,CUR-002,"1,000",2025-05-02
+Acme Corp,CUR-003,(500),2025-05-03
