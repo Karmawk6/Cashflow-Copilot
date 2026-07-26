@@ -1,183 +1,224 @@
 'use client'
 
-import { useRef, useState } from 'react'
-import Papa from 'papaparse'
-import { Upload, CheckCircle, AlertCircle, ArrowLeft } from 'lucide-react'
+import { useCallback, useRef, useState } from 'react'
+import { Upload, CheckCircle, AlertCircle, ArrowLeft, Download, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Label } from '@/components/ui/label'
+import { Badge } from '@/components/ui/badge'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { toast } from 'sonner'
+import { formatCurrency, formatDate } from '@/lib/utils'
+import { fieldDefs, csvTemplates, fuzzyMatchHeaders } from '@/lib/import/headers'
+import { buildValidation, applyServerChecks } from '@/lib/import/validate'
+import { buildRejectedCsv } from '@/lib/import/rejected-csv'
+import { MAX_FILE_BYTES, COMMIT_CHUNK } from '@/lib/import/limits'
+import type { DateOrder, ImportType, ValidationResult, ValidationRow } from '@/lib/import/types'
 
-type ImportType = 'clients' | 'invoices' | 'proposals'
-
-interface FieldDef {
-  key: string
-  label: string
-  required?: boolean
-  aliases: string[]
+interface ParsedGrid {
+  sheets: string[]
+  activeSheet: string
+  headers: string[]
+  rows: Record<string, string>[]
+  totalRows: number
 }
 
-const csvTemplates: Record<ImportType, string> = {
-  clients: 'company_name,contact_name,email,phone,status,notes\nAcme Corp,Jane Smith,jane@acme.com,555-1234,active,',
-  invoices: 'company_name,invoice_number,title,amount,issue_date,due_date,status\nAcme Corp,INV-001,Web work,5000,2025-01-01,2025-01-30,sent',
-  proposals: 'company_name,title,proposal_number,amount,sent_date,status\nAcme Corp,Brand Strategy,PROP-001,12000,2025-01-01,sent',
-}
-
-const fieldDefs: Record<ImportType, FieldDef[]> = {
-  clients: [
-    { key: 'company_name', label: 'Company name', required: true, aliases: ['company_name', 'company', 'business_name', 'business', 'organization', 'organisation', 'client_name', 'client', 'account', 'name'] },
-    { key: 'contact_name', label: 'Contact name', aliases: ['contact_name', 'contact', 'full_name', 'contact_person'] },
-    { key: 'first_name', label: 'First name', aliases: ['first_name', 'first', 'fname', 'given_name'] },
-    { key: 'last_name', label: 'Last name', aliases: ['last_name', 'last', 'lname', 'surname', 'family_name'] },
-    { key: 'email', label: 'Email', aliases: ['email', 'email_address', 'e_mail', 'contact_email'] },
-    { key: 'phone', label: 'Phone', aliases: ['phone', 'phone_number', 'telephone', 'mobile', 'cell'] },
-    { key: 'website', label: 'Website', aliases: ['website', 'url', 'web', 'site', 'domain'] },
-    { key: 'status', label: 'Status', aliases: ['status', 'stage', 'state'] },
-    { key: 'notes', label: 'Notes', aliases: ['notes', 'note', 'comments', 'description'] },
-  ],
-  invoices: [
-    { key: 'company_name', label: 'Company name', required: true, aliases: ['company_name', 'company', 'business', 'organization', 'client_name', 'client', 'account'] },
-    { key: 'invoice_number', label: 'Invoice number', required: true, aliases: ['invoice_number', 'invoice_no', 'invoice', 'number', 'inv', 'invoice_id'] },
-    { key: 'title', label: 'Title / description', aliases: ['title', 'description', 'memo', 'project'] },
-    { key: 'amount', label: 'Amount', required: true, aliases: ['amount', 'total', 'value', 'price', 'balance'] },
-    { key: 'amount_paid', label: 'Amount paid', aliases: ['amount_paid', 'paid'] },
-    { key: 'issue_date', label: 'Issue date', aliases: ['issue_date', 'invoice_date', 'date', 'created'] },
-    { key: 'due_date', label: 'Due date', required: true, aliases: ['due_date', 'due', 'payment_due'] },
-    { key: 'status', label: 'Status', aliases: ['status', 'state'] },
-    { key: 'notes', label: 'Notes', aliases: ['notes', 'note', 'comments'] },
-  ],
-  proposals: [
-    { key: 'company_name', label: 'Company name', required: true, aliases: ['company_name', 'company', 'business', 'organization', 'client_name', 'client', 'account'] },
-    { key: 'title', label: 'Title', required: true, aliases: ['title', 'proposal_title', 'name', 'description', 'project'] },
-    { key: 'proposal_number', label: 'Proposal number', aliases: ['proposal_number', 'proposal_no', 'number'] },
-    { key: 'amount', label: 'Amount', required: true, aliases: ['amount', 'total', 'value', 'price'] },
-    { key: 'sent_date', label: 'Sent date', aliases: ['sent_date', 'sent', 'date'] },
-    { key: 'expiration_date', label: 'Expiration date', aliases: ['expiration_date', 'expires', 'valid_until', 'expiry'] },
-    { key: 'status', label: 'Status', aliases: ['status', 'state'] },
-    { key: 'notes', label: 'Notes', aliases: ['notes', 'note', 'comments'] },
-  ],
-}
-
-const skipReasonLabels: Record<string, string> = {
-  no_company_column: 'No company name on the row.',
-  missing_invoice_fields: 'Missing a required invoice field (invoice number, amount, or due date).',
-  missing_proposal_fields: 'Missing a required proposal field (title or amount).',
-  client_not_found:
-    'The company on this row is not in your Clients yet. Import or add clients first, with names that match.',
-}
-
-const DATE_KEYS = ['issue_date', 'due_date', 'sent_date', 'expiration_date']
-
-function normalizeHeader(h: string) {
-  return h.trim().toLowerCase().replace(/\s+/g, '_')
-}
-
-interface ImportResult {
+interface CommitResult {
   imported: number
   skipped: number
   failed: number
-  total: number
-  skipReasons?: Record<string, number>
+  errors: string[]
+}
+
+const previewColumns: Record<ImportType, { key: string; label: string; kind?: 'amount' | 'date' }[]> = {
+  clients: [
+    { key: 'company_name', label: 'Company' },
+    { key: 'contact_name', label: 'Contact' },
+    { key: 'email', label: 'Email' },
+    { key: 'status', label: 'Status' },
+  ],
+  invoices: [
+    { key: 'company_name', label: 'Company' },
+    { key: 'invoice_number', label: 'Invoice #' },
+    { key: 'amount', label: 'Amount', kind: 'amount' },
+    { key: 'due_date', label: 'Due', kind: 'date' },
+  ],
+  proposals: [
+    { key: 'company_name', label: 'Company' },
+    { key: 'title', label: 'Title' },
+    { key: 'amount', label: 'Amount', kind: 'amount' },
+    { key: 'sent_date', label: 'Sent', kind: 'date' },
+  ],
+}
+
+const PREVIEW_LIMIT = 200
+
+function chunk<T>(arr: T[], size: number): T[][] {
+  const out: T[][] = []
+  for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size))
+  return out
+}
+
+function statusBadge(row: ValidationRow) {
+  if (row.status === 'error') return <Badge variant="destructive">Error</Badge>
+  if (row.status === 'warning') {
+    return <Badge variant="warning">{row.duplicateOf ? 'Duplicate' : 'Warning'}</Badge>
+  }
+  return <Badge variant="success">Ready</Badge>
+}
+
+function cellValue(row: ValidationRow, col: { key: string; kind?: 'amount' | 'date' }) {
+  const v = row.data[col.key]
+  if (!v) return <span className="text-muted-foreground">—</span>
+  if (col.kind === 'amount') return formatCurrency(Number(v))
+  if (col.kind === 'date') return formatDate(v)
+  return v
 }
 
 export function CsvImport() {
   const [type, setType] = useState<ImportType>('clients')
-  const [parsed, setParsed] = useState<{ headers: string[]; rows: Record<string, string>[] } | null>(null)
+  const [file, setFile] = useState<File | null>(null)
+  const [parsed, setParsed] = useState<ParsedGrid | null>(null)
   const [mapping, setMapping] = useState<Record<string, string>>({})
-  const [uploading, setUploading] = useState(false)
-  const [result, setResult] = useState<ImportResult | null>(null)
+  const [order, setOrder] = useState<DateOrder>('MDY')
+  const [dateChosen, setDateChosen] = useState(false)
+  const [validation, setValidation] = useState<ValidationResult | null>(null)
+  const [includeByRow, setIncludeByRow] = useState<Record<number, boolean>>({})
+  const [parsing, setParsing] = useState(false)
+  const [checking, setChecking] = useState(false)
+  const [committing, setCommitting] = useState(false)
+  const [result, setResult] = useState<CommitResult | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
+  const seqRef = useRef(0)
+  // Latest import type, read synchronously by handleFile so a file chosen right
+  // after switching type never parses against the previous type's state.
+  const typeRef = useRef<ImportType>(type)
 
   const fields = fieldDefs[type]
+  const missingRequired = fields.filter((f) => f.required && !mapping[f.key])
+
+  // Build the preview locally, then (for invoices/proposals) fold in the
+  // server's client-existence + duplicate answers. Guarded against races so a
+  // slow /check response can't overwrite a newer mapping.
+  const revalidate = useCallback(
+    async (cfg: { grid: Record<string, string>[]; mapping: Record<string, string>; order: DateOrder; type: ImportType }) => {
+      const base = buildValidation(cfg.grid, cfg.mapping, cfg.type, cfg.order)
+      setValidation(base)
+      if (cfg.type === 'clients' || base.candidates.length === 0) return
+
+      const mySeq = ++seqRef.current
+      setChecking(true)
+      try {
+        const res = await fetch('/api/import/check', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ type: cfg.type, candidates: base.candidates }),
+        })
+        const data = await res.json()
+        if (!res.ok) throw new Error(data.error)
+        if (seqRef.current !== mySeq) return
+        setValidation(applyServerChecks(base, cfg.type, data.checks))
+      } catch {
+        if (seqRef.current === mySeq) toast.error('Could not check for duplicates — you can still import')
+      } finally {
+        if (seqRef.current === mySeq) setChecking(false)
+      }
+    },
+    []
+  )
+
+  const parseFile = useCallback(
+    async (theFile: File, theType: ImportType, sheet?: string) => {
+      setResult(null)
+      setParsing(true)
+      try {
+        const fd = new FormData()
+        fd.append('file', theFile)
+        if (sheet) fd.append('sheet', sheet)
+        const res = await fetch('/api/import/parse', { method: 'POST', body: fd })
+        const data = await res.json()
+        if (!res.ok) throw new Error(data.error)
+        const grid = data as ParsedGrid
+        const guess = fuzzyMatchHeaders(grid.headers, theType)
+        setParsed(grid)
+        setMapping(guess)
+        setIncludeByRow({})
+        setDateChosen(false)
+        setOrder('MDY')
+        await revalidate({ grid: grid.rows, mapping: guess, order: 'MDY', type: theType })
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : 'Failed to read that file')
+        setParsed(null)
+      } finally {
+        setParsing(false)
+      }
+    },
+    [revalidate]
+  )
 
   const handleFile = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (!file) return
-    setResult(null)
-
-    Papa.parse<Record<string, string>>(file, {
-      header: true,
-      skipEmptyLines: true,
-      transformHeader: normalizeHeader,
-      complete: ({ data, meta }) => {
-        const headers = (meta.fields ?? []).filter(Boolean)
-        if (headers.length === 0 || data.length === 0) {
-          toast.error('Could not read any rows from that file')
-          return
-        }
-        // Auto-guess: first unclaimed header matching each field's aliases
-        const guess: Record<string, string> = {}
-        const claimed = new Set<string>()
-        for (const f of fieldDefs[type]) {
-          const hit = headers.find((h) => !claimed.has(h) && f.aliases.includes(h))
-          if (hit) {
-            guess[f.key] = hit
-            claimed.add(hit)
-          }
-        }
-        setParsed({ headers, rows: data })
-        setMapping(guess)
-      },
-      error: () => toast.error('Failed to parse the CSV file'),
-    })
+    const f = e.target.files?.[0]
     if (fileRef.current) fileRef.current.value = ''
+    if (!f) return
+    if (f.size > MAX_FILE_BYTES) {
+      toast.error(`That file is too large (max ${MAX_FILE_BYTES / 1024 / 1024}MB)`)
+      return
+    }
+    setFile(f)
+    parseFile(f, typeRef.current)
   }
+
+  const switchSheet = (sheet: string) => {
+    if (file) parseFile(file, type, sheet)
+  }
+
+  const changeType = (v: ImportType) => {
+    typeRef.current = v
+    setType(v)
+    if (parsed) {
+      const guess = fuzzyMatchHeaders(parsed.headers, v)
+      setMapping(guess)
+      setIncludeByRow({})
+      revalidate({ grid: parsed.rows, mapping: guess, order, type: v })
+    }
+  }
+
+  const updateMapping = (fieldKey: string, header: string) => {
+    const next = { ...mapping }
+    if (header === '__skip__') delete next[fieldKey]
+    else next[fieldKey] = header
+    setMapping(next)
+    if (parsed) revalidate({ grid: parsed.rows, mapping: next, order, type })
+  }
+
+  const chooseOrder = (o: DateOrder) => {
+    setOrder(o)
+    setDateChosen(true)
+    if (parsed) revalidate({ grid: parsed.rows, mapping, order: o, type })
+  }
+
+  const toggleInclude = (rowNumber: number) =>
+    setIncludeByRow((m) => ({ ...m, [rowNumber]: !m[rowNumber] }))
+
+  const setAllDuplicates = (include: boolean) => {
+    if (!validation) return
+    setIncludeByRow((m) => {
+      const next = { ...m }
+      for (const r of validation.rows) if (r.status === 'warning') next[r.rowNumber] = include
+      return next
+    })
+  }
+
+  const isIncluded = (row: ValidationRow) =>
+    row.status === 'ok' ? true : row.status === 'warning' ? !!includeByRow[row.rowNumber] : false
 
   const reset = () => {
     setParsed(null)
+    setValidation(null)
     setMapping({})
-  }
-
-  const missingRequired = fields.filter((f) => f.required && !mapping[f.key])
-
-  const runImport = async () => {
-    if (!parsed) return
-    setUploading(true)
-    setResult(null)
-
-    const mappedRows = parsed.rows
-      .map((r) => {
-        const out: Record<string, string> = {}
-        for (const f of fields) {
-          const src = mapping[f.key]
-          if (src && r[src] != null && String(r[src]).trim() !== '') {
-            out[f.key] = String(r[src]).trim()
-          }
-        }
-        if (!out.contact_name && (out.first_name || out.last_name)) {
-          out.contact_name = [out.first_name, out.last_name].filter(Boolean).join(' ')
-        }
-        delete out.first_name
-        delete out.last_name
-        for (const k of DATE_KEYS) {
-          if (out[k]) {
-            const d = new Date(out[k])
-            if (!isNaN(d.getTime())) out[k] = d.toISOString().split('T')[0]
-          }
-        }
-        if (out.status) out.status = out.status.toLowerCase().trim().replace(/\s+/g, '_')
-        return out
-      })
-      .filter((r) => Object.values(r).some((v) => v))
-
-    try {
-      const res = await fetch('/api/import/csv', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ type, rows: mappedRows }),
-      })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error)
-      setResult(data)
-      setParsed(null)
-      if (data.imported > 0) toast.success(`Imported ${data.imported} ${type}`)
-      else toast.warning('Nothing imported — see below for why rows were skipped')
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Import failed')
-    } finally {
-      setUploading(false)
-    }
+    setFile(null)
+    setIncludeByRow({})
   }
 
   const downloadTemplate = () => {
@@ -190,13 +231,76 @@ export function CsvImport() {
     URL.revokeObjectURL(url)
   }
 
+  const downloadRejected = () => {
+    if (!validation || !parsed) return
+    const errors = validation.rows.filter((r) => r.status === 'error')
+    const csv = buildRejectedCsv(errors, parsed.headers)
+    const blob = new Blob([csv], { type: 'text/csv' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `duebird-${type}-rejected.csv`
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  const commit = async () => {
+    if (!validation) return
+    const approved = validation.rows.filter(isIncluded).map((r) => r.data)
+    if (approved.length === 0) {
+      toast.warning('No rows selected to import')
+      return
+    }
+    setCommitting(true)
+    const agg: CommitResult = { imported: 0, skipped: 0, failed: 0, errors: [] }
+    try {
+      for (const batch of chunk(approved, COMMIT_CHUNK)) {
+        const res = await fetch('/api/import/commit', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ type, rows: batch }),
+        })
+        const data = await res.json()
+        if (!res.ok) throw new Error(data.error)
+        agg.imported += data.imported
+        agg.skipped += data.skipped
+        agg.failed += data.failed
+        for (const e of data.errors ?? []) {
+          if (agg.errors.length < 5 && !agg.errors.includes(e)) agg.errors.push(e)
+        }
+      }
+      setResult(agg)
+      reset()
+      if (agg.imported > 0) toast.success(`Imported ${agg.imported} ${type}`)
+      else toast.warning('Nothing imported — check the messages below')
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Import failed')
+    } finally {
+      setCommitting(false)
+    }
+  }
+
+  const summary = validation?.summary
+  const approvedCount = validation ? validation.rows.filter(isIncluded).length : 0
+  const errorCount = summary?.error ?? 0
+  const showDatePrompt = !!validation?.needsDateDisambiguation && !dateChosen
+
+  // Show flagged rows first so per-row decisions are always reachable.
+  const displayRows = validation
+    ? [
+        ...validation.rows.filter((r) => r.status !== 'ok'),
+        ...validation.rows.filter((r) => r.status === 'ok'),
+      ].slice(0, PREVIEW_LIMIT)
+    : []
+  const cols = previewColumns[type]
+
   return (
-    <Card>
+    <Card data-testid="csv-import">
       <CardHeader>
-        <CardTitle>CSV Import</CardTitle>
+        <CardTitle>Import from CSV or Excel</CardTitle>
         <CardDescription>
-          Drop a spreadsheet export from any tool — you&apos;ll match its columns to ours before
-          anything is imported.
+          Drop a spreadsheet export from any tool — .csv, .xlsx, or .xls. You&apos;ll match its
+          columns and review every row before anything is imported.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -205,7 +309,7 @@ export function CsvImport() {
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-1.5">
                 <Label>Import type</Label>
-                <Select value={type} onValueChange={(v) => setType(v as ImportType)}>
+                <Select value={type} onValueChange={(v) => changeType(v as ImportType)}>
                   <SelectTrigger>
                     <SelectValue />
                   </SelectTrigger>
@@ -224,17 +328,24 @@ export function CsvImport() {
             </div>
 
             <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-muted-foreground/25 p-8 transition-colors hover:border-primary/50">
-              <Upload className="mb-2 h-8 w-8 text-muted-foreground" />
-              <span className="text-sm font-medium">Click to upload CSV</span>
+              {parsing ? (
+                <Loader2 className="mb-2 h-8 w-8 animate-spin text-muted-foreground" />
+              ) : (
+                <Upload className="mb-2 h-8 w-8 text-muted-foreground" />
+              )}
+              <span className="text-sm font-medium">
+                {parsing ? 'Reading your file…' : 'Click to upload a spreadsheet'}
+              </span>
               <span className="mt-1 text-xs text-muted-foreground">
-                Any column names work — you&apos;ll map them next
+                CSV, Excel (.xlsx / .xls) — any column names work, you&apos;ll map them next
               </span>
               <input
                 ref={fileRef}
                 type="file"
-                accept=".csv,text/csv"
+                accept=".csv,.xlsx,.xls,text/csv"
                 className="sr-only"
                 onChange={handleFile}
+                disabled={parsing}
               />
             </label>
           </>
@@ -244,35 +355,57 @@ export function CsvImport() {
           <div className="space-y-4">
             <div className="flex items-center justify-between">
               <p className="text-sm font-medium">
-                Match your columns{' '}
-                <span className="text-muted-foreground font-normal">
-                  ({parsed.rows.length} rows found)
+                Review &amp; import{' '}
+                <span className="font-normal text-muted-foreground">
+                  ({parsed.totalRows} rows in {parsed.activeSheet})
                 </span>
               </p>
-              <Button variant="ghost" size="sm" onClick={reset}>
+              <Button variant="ghost" size="sm" onClick={reset} disabled={committing}>
                 <ArrowLeft className="mr-1 h-3.5 w-3.5" /> Different file
               </Button>
             </div>
 
-            <div className="space-y-2">
+            {parsed.sheets.length > 1 && (
+              <div className="flex items-center gap-2">
+                <Label className="text-xs text-muted-foreground">Sheet</Label>
+                <Select value={parsed.activeSheet} onValueChange={switchSheet}>
+                  <SelectTrigger className="h-8 w-56">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {parsed.sheets.map((s) => (
+                      <SelectItem key={s} value={s}>
+                        {s}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+
+            {/* Column mapping */}
+            <div className="space-y-2 rounded-lg border p-3">
+              <p className="text-sm font-medium">Match your columns</p>
               {fields.map((f) => {
-                const sample = mapping[f.key] ? parsed.rows[0]?.[mapping[f.key]] : undefined
+                if (f.key === 'first_name' || f.key === 'last_name') {
+                  // Only surface the split-name fields if a header actually maps.
+                  if (!mapping[f.key] && !parsed.headers.some((h) => h.toLowerCase().includes(f.key.replace('_', '')))) {
+                    return null
+                  }
+                }
                 return (
-                  <div key={f.key} className="grid grid-cols-[1fr_1.2fr_1fr] items-center gap-3">
+                  <div
+                    key={f.key}
+                    data-testid={`map-row-${f.key}`}
+                    className="grid grid-cols-[1fr_1.4fr] items-center gap-3"
+                  >
                     <span className="text-sm">
                       {f.label}
                       {f.required && <span className="text-destructive"> *</span>}
                     </span>
                     <Select
                       value={mapping[f.key] ?? '__skip__'}
-                      onValueChange={(v) =>
-                        setMapping((m) => {
-                          const next = { ...m }
-                          if (v === '__skip__') delete next[f.key]
-                          else next[f.key] = v
-                          return next
-                        })
-                      }
+                      onValueChange={(v) => updateMapping(f.key, v)}
                     >
                       <SelectTrigger className="h-8">
                         <SelectValue />
@@ -286,28 +419,139 @@ export function CsvImport() {
                         ))}
                       </SelectContent>
                     </Select>
-                    <span className="truncate text-xs text-muted-foreground">
-                      {sample ? `e.g. ${sample}` : ''}
-                    </span>
                   </div>
                 )
               })}
+              {missingRequired.length > 0 && (
+                <p className="text-sm text-warning-foreground">
+                  Map the required field{missingRequired.length > 1 ? 's' : ''}:{' '}
+                  {missingRequired.map((f) => f.label).join(', ')}
+                </p>
+              )}
             </div>
 
-            {missingRequired.length > 0 && (
-              <p className="text-sm text-warning-foreground">
-                Map the required field{missingRequired.length > 1 ? 's' : ''}:{' '}
-                {missingRequired.map((f) => f.label).join(', ')}
-              </p>
+            {/* Date disambiguation */}
+            {showDatePrompt && (
+              <div className="space-y-2 rounded-lg border border-warning/40 bg-warning/10 p-3">
+                <p className="text-sm font-medium">Which date format is this file using?</p>
+                <p className="text-xs text-muted-foreground">
+                  Some dates could be read two ways (e.g. 02/03/2025). Pick the order and we&apos;ll
+                  apply it to every date.
+                </p>
+                <div className="flex gap-2">
+                  <Button size="sm" variant="outline" onClick={() => chooseOrder('MDY')}>
+                    Month / Day / Year (US)
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => chooseOrder('DMY')}>
+                    Day / Month / Year
+                  </Button>
+                </div>
+              </div>
             )}
 
-            <Button
-              onClick={runImport}
-              disabled={uploading || missingRequired.length > 0}
-              className="w-full"
-            >
-              {uploading ? 'Importing…' : `Import ${parsed.rows.length} rows`}
-            </Button>
+            {/* Summary */}
+            {summary && (
+              <div className="flex flex-wrap items-center gap-2 text-sm">
+                <Badge variant="success">{approvedCount} ready to import</Badge>
+                {summary.duplicates > 0 && <Badge variant="warning">{summary.duplicates} duplicate</Badge>}
+                {summary.error > 0 && <Badge variant="destructive">{summary.error} error</Badge>}
+                {summary.blankSkipped > 0 && (
+                  <span className="text-xs text-muted-foreground">{summary.blankSkipped} blank rows skipped</span>
+                )}
+                {checking && (
+                  <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                    <Loader2 className="h-3 w-3 animate-spin" /> checking duplicates…
+                  </span>
+                )}
+              </div>
+            )}
+
+            {/* Bulk duplicate controls */}
+            {summary && summary.duplicates > 0 && (
+              <div className="flex items-center gap-2 text-xs">
+                <span className="text-muted-foreground">Duplicates:</span>
+                <Button size="sm" variant="ghost" className="h-6 px-2" onClick={() => setAllDuplicates(true)}>
+                  Import all
+                </Button>
+                <Button size="sm" variant="ghost" className="h-6 px-2" onClick={() => setAllDuplicates(false)}>
+                  Skip all
+                </Button>
+              </div>
+            )}
+
+            {/* Preview table */}
+            {validation && (
+              <div className="overflow-x-auto rounded-lg border">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="w-12">Row</TableHead>
+                      <TableHead className="w-24">Status</TableHead>
+                      {cols.map((c) => (
+                        <TableHead key={c.key}>{c.label}</TableHead>
+                      ))}
+                      <TableHead>Notes</TableHead>
+                      <TableHead className="w-16 text-center">Import</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {displayRows.map((row) => (
+                      <TableRow key={row.rowNumber} className={row.status === 'error' ? 'opacity-60' : ''}>
+                        <TableCell className="text-xs text-muted-foreground">{row.rowNumber}</TableCell>
+                        <TableCell>{statusBadge(row)}</TableCell>
+                        {cols.map((c) => (
+                          <TableCell key={c.key} className="max-w-[12rem] truncate text-sm">
+                            {cellValue(row, c)}
+                          </TableCell>
+                        ))}
+                        <TableCell className="text-xs text-muted-foreground">
+                          {row.messages.join('; ')}
+                        </TableCell>
+                        <TableCell className="text-center">
+                          {row.status === 'ok' && <CheckCircle className="mx-auto h-4 w-4 text-success" />}
+                          {row.status === 'warning' && (
+                            <input
+                              type="checkbox"
+                              aria-label={`Import row ${row.rowNumber}`}
+                              className="h-4 w-4 accent-primary"
+                              checked={isIncluded(row)}
+                              onChange={() => toggleInclude(row.rowNumber)}
+                            />
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+                {validation.rows.length > PREVIEW_LIMIT && (
+                  <p className="border-t px-3 py-2 text-xs text-muted-foreground">
+                    Showing {PREVIEW_LIMIT} of {validation.rows.length} rows. All selected rows import.
+                  </p>
+                )}
+              </div>
+            )}
+
+            {/* Actions */}
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                onClick={commit}
+                disabled={committing || missingRequired.length > 0 || approvedCount === 0}
+                className="flex-1"
+              >
+                {committing ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Importing…
+                  </>
+                ) : (
+                  `Import ${approvedCount} row${approvedCount === 1 ? '' : 's'}`
+                )}
+              </Button>
+              {errorCount > 0 && (
+                <Button variant="outline" onClick={downloadRejected} disabled={committing}>
+                  <Download className="mr-2 h-4 w-4" /> {errorCount} rejected
+                </Button>
+              )}
+            </div>
           </div>
         )}
 
@@ -319,7 +563,7 @@ export function CsvImport() {
               ) : (
                 <AlertCircle className="h-4 w-4 text-warning" />
               )}
-              Import complete — {result.total} rows processed
+              Import complete
             </div>
             <div className="grid grid-cols-3 gap-2 text-sm">
               <div className="rounded bg-success/10 p-2 text-center">
@@ -335,20 +579,12 @@ export function CsvImport() {
                 <div className="text-xs text-muted-foreground">Failed</div>
               </div>
             </div>
-            {result.skipped > 0 && result.skipReasons && Object.keys(result.skipReasons).length > 0 && (
-              <div className="space-y-1.5 rounded-md bg-warning/10 p-3 text-xs">
-                <p className="font-medium">Why rows were skipped:</p>
-                <ul className="list-disc space-y-1 pl-4 text-muted-foreground">
-                  {Object.entries(result.skipReasons).map(([reason, count]) => (
-                    <li key={reason}>
-                      <span className="font-medium text-foreground">
-                        {count} row{count === 1 ? '' : 's'}:
-                      </span>{' '}
-                      {skipReasonLabels[reason] ?? reason}
-                    </li>
-                  ))}
-                </ul>
-              </div>
+            {result.errors.length > 0 && (
+              <ul className="list-disc space-y-1 rounded-md bg-warning/10 p-3 pl-6 text-xs text-muted-foreground">
+                {result.errors.map((e, i) => (
+                  <li key={i}>{e}</li>
+                ))}
+              </ul>
             )}
           </div>
         )}
