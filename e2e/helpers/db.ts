@@ -40,6 +40,19 @@ export function createE2eAdminClient() {
   })
 }
 
+// Anon-key client: RLS is ACTIVE (unlike the service-role admin client). Sign in
+// with a user's password to exercise policies exactly as the app would. Used by
+// the cross-tenant test to prove one workspace can't read another's rows.
+export function createE2eAnonClient() {
+  const env = loadEnvLocal()
+  const url = env.NEXT_PUBLIC_SUPABASE_URL
+  const anonKey = env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  if (!url || !anonKey) {
+    throw new Error('NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_ANON_KEY missing from .env.local')
+  }
+  return createClient<Database>(url, anonKey, { auth: { persistSession: false } })
+}
+
 export async function deleteE2eLeads() {
   const admin = createE2eAdminClient()
   const { error } = await admin

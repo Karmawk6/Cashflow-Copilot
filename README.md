@@ -29,13 +29,21 @@ Demo mode uses template-based AI email drafts (no OpenAI key needed) and logs em
 - Recurring schedules (retainers / payment plans) that auto-generate invoices via the daily cron
 - Follow-up engine with priority scoring (low → critical based on age + amount) and manual priority overrides
 - AI-generated follow-up emails with tone control (friendly / professional / firm) — a human always reviews and hits send
+- **Client-replied pause**: pause all follow-ups for a client (3 / 7 / 14 days or a custom date); paused items are hidden from the queue and auto-resurface when the pause expires (logged to the activity feed)
+- **Contact-frequency guardrail**: a per-workspace minimum number of days between emails to the same client (Settings; default 4, 0 disables); a repeat send inside the window is held with a "Send anyway" override
+- **Instant reminder cancellation**: marking an invoice paid, cancelled, or deleted retires its pending reminders in the same transaction (not on the next daily sweep); partial payments stay in the chase flow and drafts show the outstanding balance
+- **Relationship-aware tone warning**: a non-blocking nudge before a firm / high-priority email to a client who reliably pays on time, with one-click "Switch to friendly draft" or "Send as is"
+- **Per-client "do not chase"**: permanently silence all automated follow-ups for a client (recurring invoices still generate — billing continues); anything already queued is cancelled and the client shows a badge
+- **Weekly digest email**: an opt-in Monday summary (per user, default on) of what was collected, what's outstanding/overdue, follow-ups handled vs skipped, and stale queue items — sent via the cron
+- **CAN-SPAM handling**: proposal nudges and ghosted-lead check-ins carry the workspace's business mailing address and a working unsubscribe link; a public no-login unsubscribe page opts a contact out of commercial email (they still get transactional invoice reminders) and shows an "opted out of marketing" badge
+- **QuickBooks Online sync** (pilots, feature-flagged): one-way read-only import of invoices, with a customer-matching review screen; imported invoices are read-only in Duebird
 - Email templates (per-type + custom)
 - Multi-user workspaces: owners invite teammates by email and can remove members from Settings → Team
-- Invite-only signup gated by an `approved_emails` allowlist
+- Invite-only signup gated by an `approved_emails` allowlist, managed from a **founder-only in-app admin page** (`/admin`) with an audit trail
 - Activity log
 - Analytics: recovered revenue, win rate, avg payment speed
-- CSV import for clients, invoices, proposals
-- Daily cron job to auto-mark invoices overdue and create follow-up events
+- **CSV and Excel import** (.csv / .xlsx / .xls) for clients, invoices, proposals — fuzzy + manual column mapping, a validation preview, and duplicate detection with per-row choices
+- Daily cron job to auto-mark invoices overdue and create follow-up events, plus a weekly cron for the Monday digest
 - Demo seed data
 - Marketing landing page (dark theme, CSS-only animations, FAQ) with "Book a call" as the sole CTA
 

@@ -5,6 +5,7 @@ import { CheckCircle, SkipForward } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { PrioritySelect } from '@/components/shared/priority-select'
 import { AiEmailModal } from '@/components/shared/ai-email-modal'
+import { PauseClientButton } from '@/components/clients/pause-client-dialog'
 import { updateFollowUpStatusAction, updateFollowUpPriorityAction } from '@/lib/actions/follow-ups'
 import { useRunAction } from '@/lib/hooks/use-run-action'
 import { toast } from 'sonner'
@@ -14,6 +15,8 @@ interface FollowUpActionsProps extends Omit<EmailContext, 'type' | 'sentDate' | 
   followUpId: string
   type: FollowUpEventType
   priority: Priority
+  heldDaysAgo?: number
+  goodPayer?: { onTimeStreak: number } | null
 }
 
 export function FollowUpActions({
@@ -21,8 +24,13 @@ export function FollowUpActions({
   clientName,
   contactName,
   clientEmail,
+  clientId,
+  invoiceId,
+  proposalId,
   type,
   priority,
+  heldDaysAgo,
+  goodPayer,
   amount,
   currency,
   invoiceNumber,
@@ -48,6 +56,7 @@ export function FollowUpActions({
       <Button variant="outline" size="sm" onClick={() => setModalOpen(true)}>
         Draft email
       </Button>
+      {clientId && <PauseClientButton clientId={clientId} clientName={clientName} compact />}
       <Button variant="ghost" size="sm" onClick={markComplete} disabled={isPending}>
         <CheckCircle className="h-4 w-4 text-success" />
       </Button>
@@ -58,11 +67,17 @@ export function FollowUpActions({
       <AiEmailModal
         open={modalOpen}
         onClose={() => setModalOpen(false)}
+        heldDaysAgo={heldDaysAgo}
+        priority={priority}
+        goodPayer={goodPayer}
         context={{
           type,
           clientName,
           contactName,
           clientEmail,
+          clientId,
+          invoiceId,
+          proposalId,
           amount,
           currency,
           invoiceNumber,

@@ -1,0 +1,107 @@
+# What's New in Duebird — in plain English
+
+_Last updated: July 27, 2026_
+
+Duebird is your assistant that automatically chases clients who owe you money.
+Here are the recent changes, in plain English with no technical jargon — newest first.
+
+## Late July 2026 — imports, a weekly summary, and unsubscribes
+
+### "Do not chase this client" switch
+
+**The problem:** Sometimes you agree to a payment plan offline, or a client is going
+through a hard time, and you want Duebird to leave them completely alone — but the
+temporary pause button wasn't meant for "indefinitely."
+
+**What's new:** Each client now has a **"Do not chase"** switch. Turn it on and Duebird
+stops queueing *every* kind of automated follow-up for that client, and cancels anything
+already waiting — while still generating their recurring invoices, so billing keeps going.
+You can still email them by hand. They're clearly marked so it's obvious automation is off.
+
+### Your Monday-morning summary email
+
+**What's new:** Every Monday, Duebird can email you a **one-glance summary of your week**:
+how much you collected in the last 7 days, what's still outstanding and overdue, how many
+follow-ups you handled versus skipped, and which clients have been sitting in your queue for
+over a week — with a link straight into the app. It's **on by default** and you can switch it
+off anytime in **Settings** (nobody with an empty account gets one).
+
+### Unsubscribe links + your business address (email-law compliance)
+
+**The problem:** Sales-type emails — proposal nudges and check-ins with quiet leads — legally
+need a physical mailing address and a real way to unsubscribe. Straight payment reminders don't.
+
+**What's new:** Add your **business mailing address** once in Settings. From then on, those
+sales-type emails automatically include your address and a one-click **Unsubscribe** link (you
+can't send them until the address is filled — Duebird tells you why). If a contact unsubscribes,
+they stop getting sales emails but **still receive their invoice reminders**, and they're marked
+"opted out of marketing" on their profile. Your address is added to invoice reminders too — it
+costs nothing and looks professional.
+
+### Import from QuickBooks (early access)
+
+**What's new:** Pilot workspaces can now **pull their invoices in from QuickBooks Online**
+automatically. Duebird matches your QuickBooks customers to your clients (with a review screen
+for anything unclear) and keeps the imported invoices up to date. Imported invoices are
+read-only in Duebird so the two systems never fight over the numbers.
+
+### Spreadsheet import, upgraded
+
+**What's new:** The importer now takes **Excel files (.xlsx / .xls) as well as CSV**, figures out
+your column names for you (and lets you fix any it can't), shows you a **preview with any problems
+flagged before anything is saved**, and **catches duplicate invoices** so you can choose what to
+skip.
+
+## Earlier in July 2026 — teaching Duebird some manners
+
+Duebird was being a little too pushy in a few ways, so we taught it some manners.
+
+## 1. "My client already replied — stop bugging them" button
+
+**The problem:** If a client emailed you back to say "I'll pay next week," Duebird
+didn't know that (the reply goes to your own inbox), so it kept firing off
+reminders and made you look disorganized.
+
+**What's new:** There's now a **pause button** on each reminder and on the
+client's page. Click it, pick **3 days / 7 days / 14 days / or a specific date**,
+and Duebird goes quiet for that client until then — and then it automatically
+wakes back up on its own. Paused clients get tucked into a greyed-out
+"Paused until…" list so you can still see them at a glance.
+
+## 2. "Don't email the same client twice in a row" safety net
+
+**The problem:** Nothing stopped Duebird from emailing the same client two days
+running, which feels like nagging.
+
+**What's new:** In **Settings** there's now a control for the **minimum number of
+days between emails to the same person** — it starts at 4. If you try to send
+again too soon, Duebird gently holds it back and shows a "held" note, but you can
+still click **"Send anyway"** if you really mean it. Set it to 0 to turn the
+safety net off.
+
+## 3. "They paid — stop chasing them, immediately"
+
+**The problem:** When you marked an invoice as paid, the reminders already lined
+up didn't disappear right away — they lingered until the next day's automatic
+check, so a paid client could still get chased.
+
+**What's new:** The moment you mark an invoice paid (or cancel or delete it),
+those reminders **vanish instantly**. And if a client paid only *part* of a bill,
+the reminder now shows the correct **remaining amount** (e.g. "$600 left")
+instead of wrongly showing the original full amount.
+
+## 4. "Be nice to your good clients" heads-up
+
+**The problem:** Duebird would send the same firm, stern reminder to everyone —
+even loyal clients who always pay on time.
+
+**What's new:** If you're about to send a firm reminder to someone who's paid
+their last few invoices promptly, Duebird pops up a friendly note:
+_"This client always pays on time — maybe soften the tone?"_ You can click
+**"Switch to friendly draft"** or **"Send as is."** It never blocks you; it just
+gives you the nudge.
+
+---
+
+Everything above is **live on [duebird.io](https://duebird.io)** and was
+tested end-to-end before release.

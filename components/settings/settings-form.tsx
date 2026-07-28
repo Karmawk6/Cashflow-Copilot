@@ -4,6 +4,7 @@ import { useTransition } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import type { Organization, Profile, FollowUpRule } from '@/types/database'
@@ -27,7 +28,10 @@ export function SettingsForm({ user, profile, org, followUpRules }: SettingsForm
       const supabase = createClient()
       const { error } = await supabase
         .from('profiles')
-        .update({ full_name: form.get('full_name') as string })
+        .update({
+          full_name: form.get('full_name') as string,
+          weekly_digest_opt_in: form.get('weekly_digest_opt_in') === 'on',
+        })
         .eq('id', user.id)
       if (error) toast.error('Failed to save profile')
       else toast.success('Profile updated')
@@ -38,11 +42,17 @@ export function SettingsForm({ user, profile, org, followUpRules }: SettingsForm
     e.preventDefault()
     if (!org) return
     const form = new FormData(e.currentTarget)
+    const rawMinDays = parseInt(form.get('min_days_between_contacts') as string)
+    const minDays = Number.isNaN(rawMinDays) ? 0 : Math.min(14, Math.max(0, rawMinDays))
     startTransition(async () => {
       const supabase = createClient()
       const { error } = await supabase
         .from('organizations')
-        .update({ name: form.get('org_name') as string })
+        .update({
+          name: form.get('org_name') as string,
+          min_days_between_contacts: minDays,
+          business_address: (form.get('business_address') as string)?.trim() || null,
+        })
         .eq('id', org.id)
       if (error) toast.error('Failed to save')
       else toast.success('Organization updated')
@@ -95,6 +105,23 @@ export function SettingsForm({ user, profile, org, followUpRules }: SettingsForm
               <Label>Email</Label>
               <Input value={user.email ?? ''} disabled />
             </div>
+            <div className="flex items-start gap-2.5 pt-1">
+              <input
+                id="weekly_digest_opt_in"
+                name="weekly_digest_opt_in"
+                type="checkbox"
+                defaultChecked={profile?.weekly_digest_opt_in ?? true}
+                className="mt-0.5 h-4 w-4 rounded border-input accent-primary"
+              />
+              <div className="space-y-0.5">
+                <Label htmlFor="weekly_digest_opt_in" className="font-normal">
+                  Email me a weekly summary every Monday
+                </Label>
+                <p className="text-xs text-muted-foreground">
+                  Collected, outstanding, overdue, and what&apos;s waiting in your follow-up queue.
+                </p>
+              </div>
+            </div>
             <Button type="submit" disabled={isPending}>Save profile</Button>
           </form>
         </CardContent>
@@ -116,6 +143,34 @@ export function SettingsForm({ user, profile, org, followUpRules }: SettingsForm
               <div className="space-y-1.5">
                 <Label>Business type</Label>
                 <Input value={org.business_type} disabled className="capitalize" />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="min_days_between_contacts">Minimum days between emails to the same client</Label>
+                <Input
+                  id="min_days_between_contacts"
+                  name="min_days_between_contacts"
+                  type="number"
+                  min={0}
+                  max={14}
+                  defaultValue={org.min_days_between_contacts}
+                />
+                <p className="text-xs text-muted-foreground">
+                  Duebird holds a reminder if the client was emailed within this many days. Set to 0 to disable.
+                </p>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="business_address">Business mailing address</Label>
+                <Textarea
+                  id="business_address"
+                  name="business_address"
+                  rows={3}
+                  defaultValue={org.business_address ?? ''}
+                  placeholder="Acme LLC&#10;123 Main St, Suite 200&#10;Austin, TX 78701"
+                />
+                <p className="text-xs text-muted-foreground">
+                  Required by anti-spam law on proposal nudges and ghosted-lead check-ins — those
+                  can’t be sent until this is filled. It’s also added to invoice reminders.
+                </p>
               </div>
               <Button type="submit" disabled={isPending}>Save organization</Button>
             </form>

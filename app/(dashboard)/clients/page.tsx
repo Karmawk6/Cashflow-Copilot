@@ -2,21 +2,28 @@ import Link from 'next/link'
 import { requireOrgOrRedirect } from '@/lib/supabase/guards'
 import { formatDate } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
-import { ClientStatusBadge } from '@/components/shared/status-badge'
+import { ClientStatusBadge, DoNotChaseBadge } from '@/components/shared/status-badge'
 import { EmptyState } from '@/components/shared/empty-state'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Plus, Users, Mail } from 'lucide-react'
 
 export const metadata = { title: 'Clients' }
 
-export default async function ClientsPage() {
+export default async function ClientsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ filter?: string }>
+}) {
+  const { filter } = await searchParams
+  const doNotChaseOnly = filter === 'do-not-chase'
   const { supabase, org } = await requireOrgOrRedirect('/onboarding')
 
-  const { data: clients } = await supabase
+  let query = supabase
     .from('clients')
     .select('*')
     .eq('organization_id', org.id)
-    .order('company_name', { ascending: true })
+  if (doNotChaseOnly) query = query.eq('do_not_chase', true)
+  const { data: clients } = await query.order('company_name', { ascending: true })
 
   return (
     <div className="space-y-6">
@@ -33,13 +40,30 @@ export default async function ClientsPage() {
         </Button>
       </div>
 
+      <div className="flex gap-2">
+        <Button variant={doNotChaseOnly ? 'outline' : 'default'} size="sm" asChild>
+          <Link href="/clients">All</Link>
+        </Button>
+        <Button variant={doNotChaseOnly ? 'default' : 'outline'} size="sm" asChild>
+          <Link href="/clients?filter=do-not-chase">Do not chase</Link>
+        </Button>
+      </div>
+
       {!clients || clients.length === 0 ? (
-        <EmptyState
-          icon={Users}
-          title="No clients yet"
-          description="Add your first client to start tracking proposals and invoices."
-          action={{ label: 'Add client', href: '/clients/new' }}
-        />
+        doNotChaseOnly ? (
+          <EmptyState
+            icon={Users}
+            title="No do-not-chase clients"
+            description="Clients you flag as “do not chase” will appear here."
+          />
+        ) : (
+          <EmptyState
+            icon={Users}
+            title="No clients yet"
+            description="Add your first client to start tracking proposals and invoices."
+            action={{ label: 'Add client', href: '/clients/new' }}
+          />
+        )
       ) : (
         <div className="rounded-xl border bg-card">
           <Table>
@@ -76,7 +100,10 @@ export default async function ClientsPage() {
                     )}
                   </TableCell>
                   <TableCell>
-                    <ClientStatusBadge status={client.status} />
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <ClientStatusBadge status={client.status} />
+                      {client.do_not_chase && <DoNotChaseBadge />}
+                    </div>
                   </TableCell>
                   <TableCell className="text-muted-foreground text-sm">
                     {client.last_contact_date ? formatDate(client.last_contact_date) : '—'}

@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { requireOrgOrRedirect } from '@/lib/supabase/guards'
 import { syncOrgWorkState } from '@/lib/follow-up-engine/sync'
-import { computeDashboardSummary, isPastDue } from '@/lib/follow-up-engine/engine'
+import { computeDashboardSummary, isPastDue, isClientPaused } from '@/lib/follow-up-engine/engine'
 import { formatCurrency, daysAgo } from '@/lib/utils'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { ProposalStatusBadge } from '@/components/shared/status-badge'
@@ -36,15 +36,20 @@ export default async function DashboardPage() {
     supabase.from('invoices').select('*').eq('organization_id', org.id),
     supabase.from('proposals').select('*, client:clients(company_name, email)').eq('organization_id', org.id),
     supabase.from('clients').select('*').eq('organization_id', org.id),
-    supabase.from('follow_up_events').select('*, client:clients(company_name), invoice:invoices(invoice_number, amount), proposal:proposals(title, amount)').eq('organization_id', org.id).eq('status', 'pending').order('due_date', { ascending: true }).limit(10),
+    supabase.from('follow_up_events').select('*, client:clients(company_name, paused_until), invoice:invoices(invoice_number, amount), proposal:proposals(title, amount)').eq('organization_id', org.id).eq('status', 'pending').order('due_date', { ascending: true }).limit(10),
     supabase.from('activities').select('*').eq('organization_id', org.id).order('created_at', { ascending: false }).limit(8),
   ])
+
+  // Paused clients' follow-ups shouldn't count toward "due today".
+  const visibleFollowUps = (followUps ?? []).filter(
+    (fu) => !isClientPaused((fu.client as unknown as { paused_until?: string | null } | null)?.paused_until)
+  )
 
   const summary = computeDashboardSummary({
     invoices: invoices ?? [],
     proposals: proposals ?? [],
     clients: clients ?? [],
-    followUps: followUps ?? [],
+    followUps: visibleFollowUps,
   })
 
   const overdueInvoices = (invoices ?? [])

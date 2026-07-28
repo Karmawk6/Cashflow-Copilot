@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
 import { requireOrgOrRedirect } from '@/lib/supabase/guards'
 import { formatCurrency, formatDate, daysAgo } from '@/lib/utils'
+import { getGoodPayerByClient } from '@/lib/follow-up-engine/good-payer'
 import { updateProposalAction, updateProposalPriorityAction } from '@/lib/actions/proposals'
 import { ProposalForm } from '@/components/proposals/proposal-form'
 import { Button } from '@/components/ui/button'
@@ -38,6 +39,9 @@ export default async function ProposalDetailPage({ params }: { params: Promise<{
   const updateAction = updateProposalAction.bind(null, id)
   const client = proposal.client as unknown as { company_name: string; contact_name?: string; email?: string } | null
 
+  const goodPayerInfo = (await getGoodPayerByClient(supabase, org.id, [proposal.client_id])).get(proposal.client_id)
+  const goodPayer = goodPayerInfo?.isGoodPayer ? { onTimeStreak: goodPayerInfo.onTimeStreak } : null
+
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-4">
@@ -64,8 +68,12 @@ export default async function ProposalDetailPage({ params }: { params: Promise<{
         <div className="flex items-center gap-2">
           <AiEmailButton
             type="proposal_followup"
+            priority={proposal.priority}
+            goodPayer={goodPayer}
             clientName={client?.company_name ?? ''}
             clientEmail={client?.email}
+            clientId={proposal.client_id}
+            proposalId={proposal.id}
             amount={proposal.amount}
             currency={proposal.currency}
             proposalTitle={proposal.title}

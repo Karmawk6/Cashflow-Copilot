@@ -2,12 +2,16 @@ import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
 import { requireOrgOrRedirect } from '@/lib/supabase/guards'
-import { formatCurrency } from '@/lib/utils'
+import { formatCurrency, formatDate } from '@/lib/utils'
+import { isClientPaused } from '@/lib/follow-up-engine/engine'
 import { updateClientAction, deleteClientAction } from '@/lib/actions/clients'
 import { ClientForm } from '@/components/clients/client-form'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { ClientStatusBadge, InvoiceStatusBadge, ProposalStatusBadge } from '@/components/shared/status-badge'
+import { ClientStatusBadge, InvoiceStatusBadge, ProposalStatusBadge, DoNotChaseBadge, MarketingOptedOutBadge } from '@/components/shared/status-badge'
+import { PauseClientButton, ResumeClientButton } from '@/components/clients/pause-client-dialog'
+import { DoNotChaseControl } from '@/components/clients/do-not-chase-dialog'
+import { Badge } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
 import { ArrowLeft, Mail, Globe } from 'lucide-react'
 
@@ -41,6 +45,8 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
   const totalInvoiced = (invoices ?? []).reduce((sum, i) => sum + i.amount, 0)
   const totalPaid = (invoices ?? []).filter(i => i.status === 'paid').reduce((sum, i) => sum + i.amount, 0)
 
+  const isPaused = isClientPaused(client.paused_until)
+
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-4">
@@ -52,8 +58,13 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
       <div className="flex items-start justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">{client.company_name}</h1>
-          <div className="flex items-center gap-3 mt-2">
+          <div className="flex items-center gap-3 mt-2 flex-wrap">
             <ClientStatusBadge status={client.status} />
+            {client.do_not_chase && <DoNotChaseBadge />}
+            {client.marketing_opted_out && <MarketingOptedOutBadge />}
+            {isPaused && (
+              <Badge variant="secondary">Follow-ups paused until {formatDate(client.paused_until)}</Badge>
+            )}
             {client.email && (
               <a href={`mailto:${client.email}`} className="flex items-center gap-1 text-sm text-muted-foreground hover:text-primary">
                 <Mail className="h-3.5 w-3.5" />
@@ -67,8 +78,30 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
               </a>
             )}
           </div>
+          {isPaused && client.pause_reason && (
+            <p className="text-sm text-muted-foreground mt-1">Reason: {client.pause_reason}</p>
+          )}
+          {client.do_not_chase && client.do_not_chase_note && (
+            <p className="text-sm text-muted-foreground mt-1">Do-not-chase reason: {client.do_not_chase_note}</p>
+          )}
+          {client.marketing_opted_out && (
+            <p className="text-sm text-muted-foreground mt-1">
+              Unsubscribed from marketing email{client.marketing_opted_out_at ? ` on ${formatDate(client.marketing_opted_out_at)}` : ''} — still receives invoice reminders
+            </p>
+          )}
         </div>
         <div className="flex gap-2">
+          <DoNotChaseControl
+            clientId={id}
+            clientName={client.company_name}
+            enabled={client.do_not_chase}
+            note={client.do_not_chase_note}
+          />
+          {isPaused ? (
+            <ResumeClientButton clientId={id} clientName={client.company_name} />
+          ) : (
+            <PauseClientButton clientId={id} clientName={client.company_name} />
+          )}
           <Button asChild>
             <Link href={`/invoices/new?client=${id}`}>New Invoice</Link>
           </Button>
