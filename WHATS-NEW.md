@@ -1,10 +1,60 @@
 # What's New in Duebird — in plain English
 
-_Last updated: July 22, 2026_
+_Last updated: July 27, 2026_
 
 Duebird is your assistant that automatically chases clients who owe you money.
-It was being a little too pushy in a few ways, so we taught it some manners.
-Here are the four changes, with no technical jargon.
+Here are the recent changes, in plain English with no technical jargon — newest first.
+
+## Late July 2026 — imports, a weekly summary, and unsubscribes
+
+### "Do not chase this client" switch
+
+**The problem:** Sometimes you agree to a payment plan offline, or a client is going
+through a hard time, and you want Duebird to leave them completely alone — but the
+temporary pause button wasn't meant for "indefinitely."
+
+**What's new:** Each client now has a **"Do not chase"** switch. Turn it on and Duebird
+stops queueing *every* kind of automated follow-up for that client, and cancels anything
+already waiting — while still generating their recurring invoices, so billing keeps going.
+You can still email them by hand. They're clearly marked so it's obvious automation is off.
+
+### Your Monday-morning summary email
+
+**What's new:** Every Monday, Duebird can email you a **one-glance summary of your week**:
+how much you collected in the last 7 days, what's still outstanding and overdue, how many
+follow-ups you handled versus skipped, and which clients have been sitting in your queue for
+over a week — with a link straight into the app. It's **on by default** and you can switch it
+off anytime in **Settings** (nobody with an empty account gets one).
+
+### Unsubscribe links + your business address (email-law compliance)
+
+**The problem:** Sales-type emails — proposal nudges and check-ins with quiet leads — legally
+need a physical mailing address and a real way to unsubscribe. Straight payment reminders don't.
+
+**What's new:** Add your **business mailing address** once in Settings. From then on, those
+sales-type emails automatically include your address and a one-click **Unsubscribe** link (you
+can't send them until the address is filled — Duebird tells you why). If a contact unsubscribes,
+they stop getting sales emails but **still receive their invoice reminders**, and they're marked
+"opted out of marketing" on their profile. Your address is added to invoice reminders too — it
+costs nothing and looks professional.
+
+### Import from QuickBooks (early access)
+
+**What's new:** Pilot workspaces can now **pull their invoices in from QuickBooks Online**
+automatically. Duebird matches your QuickBooks customers to your clients (with a review screen
+for anything unclear) and keeps the imported invoices up to date. Imported invoices are
+read-only in Duebird so the two systems never fight over the numbers.
+
+### Spreadsheet import, upgraded
+
+**What's new:** The importer now takes **Excel files (.xlsx / .xls) as well as CSV**, figures out
+your column names for you (and lets you fix any it can't), shows you a **preview with any problems
+flagged before anything is saved**, and **catches duplicate invoices** so you can choose what to
+skip.
+
+## Earlier in July 2026 — teaching Duebird some manners
+
+Duebird was being a little too pushy in a few ways, so we taught it some manners.
 
 ## 1. "My client already replied — stop bugging them" button
 
@@ -53,5 +103,5 @@ gives you the nudge.
 
 ---
 
-All four features are **live on [duebird.io](https://duebird.io)** and were
+Everything above is **live on [duebird.io](https://duebird.io)** and was
 tested end-to-end before release.
