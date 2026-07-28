@@ -35,6 +35,7 @@ export function AiEmailModal({ open, onClose, context, heldDaysAgo, priority, go
   const [generated, setGenerated] = useState(false)
   const [sending, setSending] = useState(false)
   const [heldPanel, setHeldPanel] = useState<{ daysSince: number } | null>(null)
+  const [canSpamPanel, setCanSpamPanel] = useState<{ kind: 'address' | 'optedOut'; message: string } | null>(null)
   const [toneWarnOpen, setToneWarnOpen] = useState(false)
   const [toneChoice, setToneChoice] = useState<string | null>(null)
 
@@ -75,6 +76,7 @@ export function AiEmailModal({ open, onClose, context, heldDaysAgo, priority, go
       return
     }
     setSending(true)
+    setCanSpamPanel(null)
     try {
       const toneWarning = choice
         ? { fired: true, choice, streak: goodPayer?.onTimeStreak ?? 0 }
@@ -97,6 +99,15 @@ export function AiEmailModal({ open, onClose, context, heldDaysAgo, priority, go
       // the hold inline with a "Send anyway" override rather than erroring out.
       if (res.status === 409 && data.held) {
         setHeldPanel({ daysSince: data.daysSince ?? 0 })
+        return
+      }
+      // CAN-SPAM gates: missing business address, or the contact opted out of
+      // marketing. Explain inline rather than as a dismissable toast.
+      if (res.status === 409 && (data.needsBusinessAddress || data.optedOut)) {
+        setCanSpamPanel({
+          kind: data.needsBusinessAddress ? 'address' : 'optedOut',
+          message: data.error || 'This email can’t be sent.',
+        })
         return
       }
       if (!res.ok) throw new Error(data.error || 'Send failed')
@@ -149,6 +160,7 @@ export function AiEmailModal({ open, onClose, context, heldDaysAgo, priority, go
     setBody('')
     setTemplateName(null)
     setHeldPanel(null)
+    setCanSpamPanel(null)
     setToneWarnOpen(false)
     setToneChoice(null)
     onClose()
@@ -243,6 +255,20 @@ export function AiEmailModal({ open, onClose, context, heldDaysAgo, priority, go
                   Send as is
                 </Button>
               </div>
+            </div>
+          )}
+
+          {canSpamPanel && (
+            <div className="rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm">
+              <p className="font-medium text-foreground">
+                {canSpamPanel.kind === 'address' ? 'Business address required' : 'Contact unsubscribed'}
+              </p>
+              <p className="text-muted-foreground mt-0.5">{canSpamPanel.message}</p>
+              {canSpamPanel.kind === 'address' && (
+                <a href="/settings" className="mt-1 inline-block font-medium text-primary hover:underline">
+                  Add it in Settings →
+                </a>
+              )}
             </div>
           )}
 

@@ -16,6 +16,9 @@ CREATE TABLE IF NOT EXISTS organizations (
   settings JSONB DEFAULT '{}',
   -- Minimum days between outbound emails to the same client (0 disables).
   min_days_between_contacts INTEGER NOT NULL DEFAULT 4 CHECK (min_days_between_contacts BETWEEN 0 AND 14),
+  -- Physical mailing address, required by CAN-SPAM on commercial email. Sending
+  -- proposal nudges / ghost check-ins is blocked until this is set.
+  business_address TEXT,
   created_at TIMESTAMPTZ DEFAULT NOW(),
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
@@ -33,6 +36,8 @@ CREATE TABLE IF NOT EXISTS profiles (
   -- Founder-only flag for the allowlist admin page. Settable ONLY via
   -- migration/seed — no app code path writes this column.
   is_platform_admin BOOLEAN NOT NULL DEFAULT FALSE,
+  -- Per-user opt-in for the Monday weekly-summary email (default on).
+  weekly_digest_opt_in BOOLEAN NOT NULL DEFAULT TRUE,
   created_at TIMESTAMPTZ DEFAULT NOW(),
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
@@ -61,6 +66,12 @@ CREATE TABLE IF NOT EXISTS clients (
   -- still generate — billing continues, only the chasing stops.
   do_not_chase BOOLEAN NOT NULL DEFAULT FALSE,
   do_not_chase_note TEXT,
+  -- CAN-SPAM: opt-out of commercial email (proposal nudges, ghost check-ins).
+  -- Opted-out clients still receive transactional invoice reminders. The token
+  -- backs the public no-login unsubscribe link and is unique per client.
+  marketing_opted_out BOOLEAN NOT NULL DEFAULT FALSE,
+  marketing_opted_out_at TIMESTAMPTZ,
+  unsubscribe_token UUID NOT NULL DEFAULT uuid_generate_v4(),
   created_at TIMESTAMPTZ DEFAULT NOW(),
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
@@ -517,6 +528,7 @@ CREATE POLICY "Org members access activities" ON activities
 -- =============================================================================
 CREATE INDEX IF NOT EXISTS idx_clients_org ON clients(organization_id);
 CREATE INDEX IF NOT EXISTS idx_clients_do_not_chase ON clients(organization_id) WHERE do_not_chase = TRUE;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_clients_unsubscribe_token ON clients(unsubscribe_token);
 CREATE INDEX IF NOT EXISTS idx_proposals_org ON proposals(organization_id);
 CREATE INDEX IF NOT EXISTS idx_proposals_client ON proposals(client_id);
 CREATE INDEX IF NOT EXISTS idx_proposals_status ON proposals(status);

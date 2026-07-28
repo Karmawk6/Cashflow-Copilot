@@ -171,6 +171,8 @@ export interface Organization {
   business_type: 'consulting' | 'agency' | 'freelance' | 'cdfi'
   settings: Json
   min_days_between_contacts: number
+  // Physical mailing address (CAN-SPAM). Required before commercial email sends.
+  business_address: string | null
   quickbooks_sync_enabled: boolean
   created_at: string
   updated_at: string
@@ -186,6 +188,8 @@ export interface Profile {
   // Founder-only flag for the allowlist admin page. Settable only via
   // migration/seed — never written from app code.
   is_platform_admin: boolean
+  // Per-user opt-in for the Monday weekly-summary email (default on).
+  weekly_digest_opt_in: boolean
   created_at: string
   updated_at: string
 }
@@ -208,6 +212,11 @@ export interface Client {
   pause_reason: string | null
   do_not_chase: boolean
   do_not_chase_note: string | null
+  // CAN-SPAM: opted out of commercial email (still gets invoice reminders).
+  // unsubscribe_token backs the public no-login unsubscribe link.
+  marketing_opted_out: boolean
+  marketing_opted_out_at: string | null
+  unsubscribe_token: string
   created_at: string
   updated_at: string
 }

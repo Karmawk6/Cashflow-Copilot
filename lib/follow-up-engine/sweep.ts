@@ -40,14 +40,20 @@ export async function sweepOrg(
   // Two separate queries unioned, not one .or() filter: the errors are ignored
   // below, so a silently-rejected combined filter would empty the set and
   // re-chase everyone — including already-paused clients.
-  const [{ data: pausedRows }, { data: doNotChaseRows }] = await Promise.all([
+  const [{ data: pausedRows }, { data: doNotChaseRows }, { data: optedOutRows }] = await Promise.all([
     supabase.from('clients').select('id').eq('organization_id', orgId).gt('paused_until', now),
     supabase.from('clients').select('id').eq('organization_id', orgId).eq('do_not_chase', true),
+    supabase.from('clients').select('id').eq('organization_id', orgId).eq('marketing_opted_out', true),
   ])
   const suppressedClientIds = new Set([
     ...(pausedRows ?? []).map((c) => c.id),
     ...(doNotChaseRows ?? []).map((c) => c.id),
   ])
+  // Separate from suppressedClientIds: a marketing opt-out silences only
+  // COMMERCIAL follow-ups (proposal nudges). Invoice reminders are transactional
+  // and keep flowing to these clients. (The sweep never queues ghosted_checkin;
+  // those are drafted ad hoc and gated at send time.)
+  const marketingOptedOutClientIds = new Set((optedOutRows ?? []).map((c) => c.id))
 
   // 1) Recurring schedules → generate invoices that are (about to be) due.
   if (opts.includeRecurring) {
@@ -124,6 +130,9 @@ export async function sweepOrg(
     if (changed) updated++
 
     if (suppressedClientIds.has(proposal.client_id)) continue
+    // Proposal follow-ups are commercial email — never queue them for a client
+    // who unsubscribed from marketing.
+    if (marketingOptedOutClientIds.has(proposal.client_id)) continue
 
     if (proposalNeedsFollowUp(proposal.sent_date, proposal.status, proposal.last_follow_up_date, proposal.follow_up_cadence_days)) {
       const { data: existing } = await supabase

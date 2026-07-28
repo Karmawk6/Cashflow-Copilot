@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { createClient, getOrganization, getUser } from '@/lib/supabase/server'
 import { jsonError, rateLimited } from '@/lib/api/http'
 import { sendEmail } from '@/lib/email/send'
+import { buildEmailFooter, isCommercialEmail } from '@/lib/email/can-spam'
 import { sendViaGmail } from '@/lib/gmail/send'
 import { logActivity } from '@/lib/actions/activities'
 import { rateLimit } from '@/lib/rate-limit'
@@ -59,7 +60,7 @@ export async function POST(request: Request) {
     // account can use our verified sending domain as an open relay.
     const { data: recipient } = await supabase
       .from('clients')
-      .select('id, company_name, last_contact_date')
+      .select('id, company_name, last_contact_date, marketing_opted_out, unsubscribe_token')
       .eq('organization_id', org.id)
       .eq('email', to)
       .limit(1)
@@ -67,6 +68,32 @@ export async function POST(request: Request) {
 
     if (!recipient) {
       return jsonError('Recipient must be the email address of one of your clients', 403)
+    }
+
+    // CAN-SPAM gate for commercial email (proposal nudges, ghost check-ins).
+    // Transactional invoice reminders are never blocked here. This trusts the
+    // sender's declared type — it's a compliance aid, not a security control.
+    const commercial = isCommercialEmail(context?.type)
+    if (commercial) {
+      if (!org.business_address?.trim()) {
+        return NextResponse.json(
+          {
+            error:
+              'Add your business mailing address in Settings before sending proposal nudges or check-ins — it’s required on this kind of email by anti-spam law.',
+            needsBusinessAddress: true,
+          },
+          { status: 409 }
+        )
+      }
+      if (recipient.marketing_opted_out) {
+        return NextResponse.json(
+          {
+            error: `${recipient.company_name} opted out of marketing emails. You can still send them invoice reminders.`,
+            optedOut: true,
+          },
+          { status: 409 }
+        )
+      }
     }
 
     // Contact-frequency guardrail (authoritative check — the queue badge is just
@@ -94,20 +121,34 @@ export async function POST(request: Request) {
       .eq('status', 'active')
       .maybeSingle()
 
+    // Append the CAN-SPAM footer server-side (both send paths, plain text) so it
+    // can't be stripped and the unsubscribe token is never client-authored. The
+    // mailing address is added to every email when set; the unsubscribe link
+    // only to commercial email.
+    const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? 'https://duebird.io'
+    const outboundBody =
+      emailBody +
+      buildEmailFooter({
+        businessAddress: org.business_address,
+        unsubscribeUrl: commercial
+          ? `${appUrl}/api/unsubscribe?token=${recipient.unsubscribe_token}`
+          : undefined,
+      })
+
     let result: { success: boolean; demo?: boolean; messageId?: string; via?: string }
     if (gmailConnection) {
       try {
         result = await sendViaGmail(supabase, gmailConnection as GmailConnection, {
           to,
           subject,
-          body: emailBody,
+          body: outboundBody,
         })
       } catch (gmailError) {
         console.error('Gmail send failed, falling back to platform sender:', gmailError)
-        result = await sendEmail({ to, subject, body: emailBody, replyTo: user.email })
+        result = await sendEmail({ to, subject, body: outboundBody, replyTo: user.email })
       }
     } else {
-      result = await sendEmail({ to, subject, body: emailBody, replyTo: user.email })
+      result = await sendEmail({ to, subject, body: outboundBody, replyTo: user.email })
     }
 
     const metadata: Record<string, Json> = {

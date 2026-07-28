@@ -1,4 +1,4 @@
-import { BellOff } from 'lucide-react'
+import { BellOff, MailX } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import type { InvoiceStatus, ProposalStatus, ClientStatus } from '@/types/database'
 
@@ -52,6 +52,17 @@ export function DoNotChaseBadge() {
     <Badge variant="destructive" className="gap-1">
       <BellOff className="h-3 w-3" />
       Do not chase
+    </Badge>
+  )
+}
+
+/** Client opted out of commercial email (CAN-SPAM). They still receive
+ *  transactional invoice reminders — only proposal nudges / check-ins stop. */
+export function MarketingOptedOutBadge() {
+  return (
+    <Badge variant="secondary" className="gap-1">
+      <MailX className="h-3 w-3" />
+      Opted out of marketing
     </Badge>
   )
 }

@@ -8,7 +8,7 @@ import { updateClientAction, deleteClientAction } from '@/lib/actions/clients'
 import { ClientForm } from '@/components/clients/client-form'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { ClientStatusBadge, InvoiceStatusBadge, ProposalStatusBadge, DoNotChaseBadge } from '@/components/shared/status-badge'
+import { ClientStatusBadge, InvoiceStatusBadge, ProposalStatusBadge, DoNotChaseBadge, MarketingOptedOutBadge } from '@/components/shared/status-badge'
 import { PauseClientButton, ResumeClientButton } from '@/components/clients/pause-client-dialog'
 import { DoNotChaseControl } from '@/components/clients/do-not-chase-dialog'
 import { Badge } from '@/components/ui/badge'
@@ -61,6 +61,7 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
           <div className="flex items-center gap-3 mt-2 flex-wrap">
             <ClientStatusBadge status={client.status} />
             {client.do_not_chase && <DoNotChaseBadge />}
+            {client.marketing_opted_out && <MarketingOptedOutBadge />}
             {isPaused && (
               <Badge variant="secondary">Follow-ups paused until {formatDate(client.paused_until)}</Badge>
             )}
@@ -82,6 +83,11 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
           )}
           {client.do_not_chase && client.do_not_chase_note && (
             <p className="text-sm text-muted-foreground mt-1">Do-not-chase reason: {client.do_not_chase_note}</p>
+          )}
+          {client.marketing_opted_out && (
+            <p className="text-sm text-muted-foreground mt-1">
+              Unsubscribed from marketing email{client.marketing_opted_out_at ? ` on ${formatDate(client.marketing_opted_out_at)}` : ''} — still receives invoice reminders
+            </p>
           )}
         </div>
         <div className="flex gap-2">
