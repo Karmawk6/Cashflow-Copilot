@@ -11,11 +11,19 @@ import {
   Mail,
   BarChart3,
   Settings,
+  Shield,
   LogOut,
+  type LucideIcon,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
-const navGroups = [
+interface NavItem {
+  href: string
+  icon: LucideIcon
+  label: string
+}
+
+const navGroups: { label: string | null; items: NavItem[] }[] = [
   {
     label: null,
     items: [
@@ -36,8 +44,17 @@ const navGroups = [
   },
 ]
 
-export function Sidebar() {
+export function Sidebar({ showAdmin = false }: { showAdmin?: boolean }) {
   const pathname = usePathname()
+
+  // Founder-only Admin link, appended to the Workspace group when applicable.
+  const groups = showAdmin
+    ? navGroups.map((g) =>
+        g.label === 'Workspace'
+          ? { ...g, items: [...g.items, { href: '/admin', icon: Shield, label: 'Admin' }] }
+          : g
+      )
+    : navGroups
 
   return (
     <div className="relative isolate flex h-full w-60 flex-col overflow-hidden border-r border-white/10 bg-[hsl(228_30%_9%/0.88)] text-[hsl(220_20%_78%)] backdrop-blur-2xl backdrop-saturate-150">
@@ -57,7 +74,7 @@ export function Sidebar() {
 
       {/* Navigation */}
       <nav className="flex-1 overflow-y-auto p-2">
-        {navGroups.map((group, gi) => (
+        {groups.map((group, gi) => (
           <div key={gi} className={gi > 0 ? 'mt-4 border-t border-white/10 pt-4' : undefined}>
             {group.label && (
               <p className="mb-1 px-3 text-[11px] font-medium uppercase tracking-wider text-[hsl(220_15%_50%)]">

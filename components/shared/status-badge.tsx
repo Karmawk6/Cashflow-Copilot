@@ -1,3 +1,4 @@
+import { BellOff } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import type { InvoiceStatus, ProposalStatus, ClientStatus } from '@/types/database'
 
@@ -42,4 +43,15 @@ export function ProposalStatusBadge({ status }: { status: ProposalStatus }) {
 export function ClientStatusBadge({ status }: { status: ClientStatus }) {
   const config = clientStatusConfig[status]
   return <Badge variant={config.variant}>{config.label}</Badge>
+}
+
+/** Shown wherever a do-not-chase client surfaces (client row/detail, their
+ *  invoice rows) so it's obvious automation is off for them. */
+export function DoNotChaseBadge() {
+  return (
+    <Badge variant="destructive" className="gap-1">
+      <BellOff className="h-3 w-3" />
+      Do not chase
+    </Badge>
+  )
 }

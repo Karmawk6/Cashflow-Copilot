@@ -20,6 +20,8 @@ export interface SweepResult {
  * Paused clients (paused_until in the future) get no new follow-ups of any
  * type — status/priority still refresh, and their existing pending items are
  * hidden in the UI, not deleted, so they resurface automatically on expiry.
+ * Clients flagged do_not_chase are suppressed the same way (permanently, until
+ * the flag is cleared).
  */
 export async function sweepOrg(
   supabase: SupabaseClient<Database>,
@@ -31,13 +33,21 @@ export async function sweepOrg(
   let updated = 0
   let generated = 0
 
-  // Clients on an active pause — skip queueing anything new for them.
-  const { data: pausedRows } = await supabase
-    .from('clients')
-    .select('id')
-    .eq('organization_id', orgId)
-    .gt('paused_until', now)
-  const pausedClientIds = new Set((pausedRows ?? []).map((c) => c.id))
+  // Clients we won't queue anything new for: on an active pause OR flagged
+  // "do not chase". Status/priority still refresh either way. (Do-not-chase
+  // additionally has its pending items cancelled at toggle time — see
+  // setDoNotChaseAction — so it stops chasing immediately, not just next sweep.)
+  // Two separate queries unioned, not one .or() filter: the errors are ignored
+  // below, so a silently-rejected combined filter would empty the set and
+  // re-chase everyone — including already-paused clients.
+  const [{ data: pausedRows }, { data: doNotChaseRows }] = await Promise.all([
+    supabase.from('clients').select('id').eq('organization_id', orgId).gt('paused_until', now),
+    supabase.from('clients').select('id').eq('organization_id', orgId).eq('do_not_chase', true),
+  ])
+  const suppressedClientIds = new Set([
+    ...(pausedRows ?? []).map((c) => c.id),
+    ...(doNotChaseRows ?? []).map((c) => c.id),
+  ])
 
   // 1) Recurring schedules → generate invoices that are (about to be) due.
   if (opts.includeRecurring) {
@@ -82,7 +92,7 @@ export async function sweepOrg(
         .eq('status', 'pending')
     }
 
-    if (pausedClientIds.has(invoice.client_id)) continue
+    if (suppressedClientIds.has(invoice.client_id)) continue
 
     if (invoiceNeedsFollowUp(invoice.due_date, invoice.status, invoice.last_reminder_date)) {
       const { data: existing } = await supabase
@@ -113,7 +123,7 @@ export async function sweepOrg(
     const { priority: newPriority, changed } = await syncProposalStatusAndPriority(supabase, proposal)
     if (changed) updated++
 
-    if (pausedClientIds.has(proposal.client_id)) continue
+    if (suppressedClientIds.has(proposal.client_id)) continue
 
     if (proposalNeedsFollowUp(proposal.sent_date, proposal.status, proposal.last_follow_up_date, proposal.follow_up_cadence_days)) {
       const { data: existing } = await supabase

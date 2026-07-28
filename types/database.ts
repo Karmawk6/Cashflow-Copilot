@@ -98,6 +98,12 @@ export type Database = {
         Update: DbRow<Partial<Omit<ApprovedEmail, 'created_at'>>>
         Relationships: []
       }
+      approved_email_audit: {
+        Row: DbRow<ApprovedEmailAudit>
+        Insert: DbRow<Partial<Omit<ApprovedEmailAudit, 'id' | 'created_at'>> & Pick<ApprovedEmailAudit, 'action' | 'target_email'>>
+        Update: DbRow<Partial<Omit<ApprovedEmailAudit, 'id' | 'created_at'>>>
+        Relationships: []
+      }
       landing_leads: {
         Row: DbRow<LandingLead>
         Insert: DbRow<Partial<Omit<LandingLead, 'id' | 'created_at'>> & Pick<LandingLead, 'email'>>
@@ -124,6 +130,18 @@ export type Database = {
 export interface ApprovedEmail {
   email: string
   note: string | null
+  added_by: string | null
+  created_at: string
+}
+
+export type ApprovedEmailAuditAction = 'added' | 'revoked'
+
+export interface ApprovedEmailAudit {
+  id: string
+  actor_id: string | null
+  actor_email: string | null
+  action: ApprovedEmailAuditAction
+  target_email: string
   created_at: string
 }
 
@@ -165,6 +183,9 @@ export interface Profile {
   avatar_url: string | null
   organization_id: string | null
   onboarded: boolean
+  // Founder-only flag for the allowlist admin page. Settable only via
+  // migration/seed — never written from app code.
+  is_platform_admin: boolean
   created_at: string
   updated_at: string
 }
@@ -185,6 +206,8 @@ export interface Client {
   last_contact_date: string | null
   paused_until: string | null
   pause_reason: string | null
+  do_not_chase: boolean
+  do_not_chase_note: string | null
   created_at: string
   updated_at: string
 }
@@ -384,6 +407,8 @@ export type ActivityType =
   | 'client_updated'
   | 'client_paused'
   | 'client_resumed'
+  | 'do_not_chase_enabled'
+  | 'do_not_chase_disabled'
   | 'followup_completed'
   | 'followup_skipped'
   | 'schedule_created'

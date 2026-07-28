@@ -29,14 +29,17 @@ export async function generateDueInvoices(
   let generated = 0
   const today = new Date().toISOString().split('T')[0]
 
-  // Billing continues while a client is paused, but the courtesy "payment
-  // upcoming" heads-up is a follow-up, so it's suppressed like every other.
+  // Billing continues while a client is paused or set to "do not chase", but
+  // the courtesy "payment upcoming" heads-up is a follow-up, so it's suppressed
+  // like every other reminder.
   const { data: client } = await supabase
     .from('clients')
-    .select('paused_until')
+    .select('paused_until, do_not_chase')
     .eq('id', schedule.client_id)
     .maybeSingle()
-  const clientPaused = client?.paused_until != null && new Date(client.paused_until) > new Date()
+  const suppressFollowUps =
+    (client?.paused_until != null && new Date(client.paused_until) > new Date()) ||
+    client?.do_not_chase === true
 
   while (scheduleShouldGenerate(current) && generated < MAX_CATCHUP_PER_RUN) {
     const installmentNumber = current.installments_generated + 1
@@ -71,7 +74,7 @@ export async function generateDueInvoices(
 
     // Courtesy heads-up before the due date — only when the due date is still
     // ahead; catch-up invoices for past periods go straight to overdue handling.
-    if (current.remind_days_before > 0 && current.next_due_date >= today && !clientPaused) {
+    if (current.remind_days_before > 0 && current.next_due_date >= today && !suppressFollowUps) {
       await supabase.from('follow_up_events').insert({
         organization_id: current.organization_id,
         client_id: current.client_id,

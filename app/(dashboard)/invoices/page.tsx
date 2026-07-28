@@ -4,7 +4,7 @@ import { syncOrgWorkState } from '@/lib/follow-up-engine/sync'
 import { isPastDue } from '@/lib/follow-up-engine/engine'
 import { formatCurrency, formatDate, daysAgo } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
-import { InvoiceStatusBadge } from '@/components/shared/status-badge'
+import { InvoiceStatusBadge, DoNotChaseBadge } from '@/components/shared/status-badge'
 import { SourceBadge } from '@/components/shared/source-badge'
 import { PrioritySelect } from '@/components/shared/priority-select'
 import { updateInvoicePriorityAction } from '@/lib/actions/invoices'
@@ -31,7 +31,7 @@ export default async function InvoicesPage({
   const [{ data: invoices }, { data: schedules }] = await Promise.all([
     supabase
       .from('invoices')
-      .select('*, client:clients(company_name)')
+      .select('*, client:clients(company_name, do_not_chase)')
       .eq('organization_id', org.id)
       .order('due_date', { ascending: false }),
     supabase
@@ -133,7 +133,15 @@ export default async function InvoicesPage({
                         </div>
                       </TableCell>
                       <TableCell className="text-muted-foreground">
-                        {(invoice.client as unknown as { company_name: string } | null)?.company_name ?? '—'}
+                        {(() => {
+                          const client = invoice.client as unknown as { company_name: string; do_not_chase?: boolean } | null
+                          return (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span>{client?.company_name ?? '—'}</span>
+                              {client?.do_not_chase && <DoNotChaseBadge />}
+                            </div>
+                          )
+                        })()}
                       </TableCell>
                       <TableCell>
                         <div className="tabular-nums font-medium">{formatCurrency(invoice.amount, invoice.currency)}</div>

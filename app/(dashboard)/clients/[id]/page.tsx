@@ -8,8 +8,9 @@ import { updateClientAction, deleteClientAction } from '@/lib/actions/clients'
 import { ClientForm } from '@/components/clients/client-form'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { ClientStatusBadge, InvoiceStatusBadge, ProposalStatusBadge } from '@/components/shared/status-badge'
+import { ClientStatusBadge, InvoiceStatusBadge, ProposalStatusBadge, DoNotChaseBadge } from '@/components/shared/status-badge'
 import { PauseClientButton, ResumeClientButton } from '@/components/clients/pause-client-dialog'
+import { DoNotChaseControl } from '@/components/clients/do-not-chase-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
 import { ArrowLeft, Mail, Globe } from 'lucide-react'
@@ -59,6 +60,7 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
           <h1 className="text-2xl font-bold tracking-tight">{client.company_name}</h1>
           <div className="flex items-center gap-3 mt-2 flex-wrap">
             <ClientStatusBadge status={client.status} />
+            {client.do_not_chase && <DoNotChaseBadge />}
             {isPaused && (
               <Badge variant="secondary">Follow-ups paused until {formatDate(client.paused_until)}</Badge>
             )}
@@ -78,8 +80,17 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
           {isPaused && client.pause_reason && (
             <p className="text-sm text-muted-foreground mt-1">Reason: {client.pause_reason}</p>
           )}
+          {client.do_not_chase && client.do_not_chase_note && (
+            <p className="text-sm text-muted-foreground mt-1">Do-not-chase reason: {client.do_not_chase_note}</p>
+          )}
         </div>
         <div className="flex gap-2">
+          <DoNotChaseControl
+            clientId={id}
+            clientName={client.company_name}
+            enabled={client.do_not_chase}
+            note={client.do_not_chase_note}
+          />
           {isPaused ? (
             <ResumeClientButton clientId={id} clientName={client.company_name} />
           ) : (

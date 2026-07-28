@@ -30,6 +30,9 @@ CREATE TABLE IF NOT EXISTS profiles (
   avatar_url TEXT,
   organization_id UUID REFERENCES organizations(id) ON DELETE SET NULL,
   onboarded BOOLEAN DEFAULT FALSE,
+  -- Founder-only flag for the allowlist admin page. Settable ONLY via
+  -- migration/seed — no app code path writes this column.
+  is_platform_admin BOOLEAN NOT NULL DEFAULT FALSE,
   created_at TIMESTAMPTZ DEFAULT NOW(),
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
@@ -53,6 +56,11 @@ CREATE TABLE IF NOT EXISTS clients (
   -- paused_until is in the future; existing ones are hidden behind a badge.
   paused_until TIMESTAMPTZ,
   pause_reason TEXT,
+  -- Permanent "do not chase": the sweep queues no follow-ups of any kind for
+  -- this client and the toggle cancels anything pending. Recurring invoices
+  -- still generate — billing continues, only the chasing stops.
+  do_not_chase BOOLEAN NOT NULL DEFAULT FALSE,
+  do_not_chase_note TEXT,
   created_at TIMESTAMPTZ DEFAULT NOW(),
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
@@ -292,6 +300,8 @@ CREATE TABLE IF NOT EXISTS invitations (
 CREATE TABLE IF NOT EXISTS approved_emails (
   email TEXT PRIMARY KEY,
   note TEXT,
+  -- The founder who approved this address (via the allowlist admin page).
+  added_by UUID REFERENCES auth.users(id) ON DELETE SET NULL,
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
@@ -309,6 +319,25 @@ CREATE TRIGGER trg_normalize_approved_email
   FOR EACH ROW EXECUTE FUNCTION normalize_approved_email();
 
 ALTER TABLE approved_emails ENABLE ROW LEVEL SECURITY;
+
+-- =============================================================================
+-- APPROVED EMAIL AUDIT TRAIL (allowlist admin page)
+-- =============================================================================
+-- Platform-global: every add/revoke of an allowlisted email, with the acting
+-- founder and a timestamp. RLS enabled with NO policies on purpose — only the
+-- service-role key (server actions) and the Supabase dashboard can touch it.
+CREATE TABLE IF NOT EXISTS approved_email_audit (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  actor_id UUID REFERENCES auth.users(id) ON DELETE SET NULL,
+  actor_email TEXT,
+  action TEXT NOT NULL CHECK (action IN ('added', 'revoked')),
+  target_email TEXT NOT NULL,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_approved_email_audit_created ON approved_email_audit(created_at DESC);
+
+ALTER TABLE approved_email_audit ENABLE ROW LEVEL SECURITY;
 
 -- =============================================================================
 -- LANDING LEADS (public email capture)
@@ -487,6 +516,7 @@ CREATE POLICY "Org members access activities" ON activities
 -- INDEXES
 -- =============================================================================
 CREATE INDEX IF NOT EXISTS idx_clients_org ON clients(organization_id);
+CREATE INDEX IF NOT EXISTS idx_clients_do_not_chase ON clients(organization_id) WHERE do_not_chase = TRUE;
 CREATE INDEX IF NOT EXISTS idx_proposals_org ON proposals(organization_id);
 CREATE INDEX IF NOT EXISTS idx_proposals_client ON proposals(client_id);
 CREATE INDEX IF NOT EXISTS idx_proposals_status ON proposals(status);

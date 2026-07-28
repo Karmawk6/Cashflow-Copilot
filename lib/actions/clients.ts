@@ -85,6 +85,8 @@ function revalidateClientSurfaces(id: string) {
   revalidatePath('/clients')
   revalidatePath(`/clients/${id}`)
   revalidatePath('/dashboard')
+  // The do-not-chase badge also appears on invoice rows for this client.
+  revalidatePath('/invoices')
 }
 
 /** "Client replied — pause": suppress all new follow-ups until pausedUntil.
@@ -123,6 +125,58 @@ export async function pauseClientAction(id: string, pausedUntil: string, reason?
     entityId: id,
     description: `Paused follow-ups for ${client.company_name} until ${until.toISOString().split('T')[0]}`,
     metadata: { paused_until: until.toISOString(), days, reason: trimmedReason },
+  })
+
+  revalidateClientSurfaces(id)
+  return { success: true }
+}
+
+/** Per-client "do not chase": one permanent switch that stops ALL automated
+ *  follow-up queueing for a client (hardship cases, sensitive relationships).
+ *  Enabling also cancels everything already queued; recurring invoices keep
+ *  generating (billing continues) and manual emails stay possible. Disabling
+ *  does NOT un-cancel — the next sweep regenerates whatever is due. */
+export async function setDoNotChaseAction(id: string, enabled: boolean, note?: string) {
+  const { supabase, org } = await getOrgContext()
+  if (!org) return { error: 'Not authenticated' }
+
+  const { data: client } = await supabase
+    .from('clients')
+    .select('company_name')
+    .eq('id', id)
+    .eq('organization_id', org.id)
+    .single()
+  if (!client) return { error: 'Client not found' }
+
+  const trimmedNote = enabled ? note?.trim() || null : null
+  const { error } = await supabase
+    .from('clients')
+    .update({ do_not_chase: enabled, do_not_chase_note: trimmedNote })
+    .eq('id', id)
+    .eq('organization_id', org.id)
+  if (error) return { error: error.message }
+
+  // Cancel anything already queued (invoice reminders, proposal follow-ups, and
+  // pre-due payment_upcoming heads-ups) — mirrors the retire pattern used when
+  // an invoice is paid. Skipped, not deleted, to keep the audit trail.
+  if (enabled) {
+    await supabase
+      .from('follow_up_events')
+      .update({ status: 'skipped', notes: 'Auto-skipped: client set to do-not-chase' })
+      .eq('client_id', id)
+      .eq('organization_id', org.id)
+      .eq('status', 'pending')
+  }
+
+  await logActivity({
+    orgId: org.id,
+    type: enabled ? 'do_not_chase_enabled' : 'do_not_chase_disabled',
+    entityType: 'client',
+    entityId: id,
+    description: enabled
+      ? `Enabled do-not-chase for ${client.company_name}`
+      : `Disabled do-not-chase for ${client.company_name}`,
+    metadata: { note: trimmedNote },
   })
 
   revalidateClientSurfaces(id)
