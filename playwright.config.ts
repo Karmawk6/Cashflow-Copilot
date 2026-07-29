@@ -41,7 +41,7 @@ export default defineConfig({
     },
     {
       name: 'app',
-      testMatch: ['client-pause.spec.ts', 'contact-frequency.spec.ts', 'mark-paid.spec.ts', 'tone-warning.spec.ts', 'quickbooks.spec.ts', 'csv-import.spec.ts', 'do-not-chase.spec.ts', 'admin-allowlist.spec.ts', 'weekly-digest.spec.ts', 'can-spam.spec.ts'],
+      testMatch: ['client-pause.spec.ts', 'contact-frequency.spec.ts', 'mark-paid.spec.ts', 'tone-warning.spec.ts', 'quickbooks.spec.ts', 'csv-import.spec.ts', 'do-not-chase.spec.ts', 'admin-allowlist.spec.ts', 'weekly-digest.spec.ts', 'can-spam.spec.ts', 'snooze.spec.ts'],
       dependencies: ['setup'],
       use: { storageState: STORAGE_STATE_PATH },
     },

@@ -381,6 +381,11 @@ export interface FollowUpEvent {
   priority: Priority
   due_date: string | null
   sent_at: string | null
+  // Item 15 per-item snooze: hidden from the queue while snoozed_until is in the
+  // future, resurfaces once it passes. snoozed_at drives the "Snoozed on {date}"
+  // marker on return. Both null when the item has never been snoozed.
+  snoozed_until: string | null
+  snoozed_at: string | null
   email_subject: string | null
   email_body: string | null
   notes: string | null
@@ -420,6 +425,8 @@ export type ActivityType =
   | 'do_not_chase_disabled'
   | 'followup_completed'
   | 'followup_skipped'
+  | 'followup_snoozed'
+  | 'followup_unsnoozed'
   | 'schedule_created'
   | 'schedule_updated'
   | 'invoice_generated'

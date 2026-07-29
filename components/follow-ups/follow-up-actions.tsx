@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { PrioritySelect } from '@/components/shared/priority-select'
 import { AiEmailModal } from '@/components/shared/ai-email-modal'
 import { PauseClientButton } from '@/components/clients/pause-client-dialog'
+import { SnoozeItemButton } from '@/components/follow-ups/snooze-item-dialog'
 import { updateFollowUpStatusAction, updateFollowUpPriorityAction } from '@/lib/actions/follow-ups'
 import { useRunAction } from '@/lib/hooks/use-run-action'
 import { toast } from 'sonner'
@@ -57,6 +58,7 @@ export function FollowUpActions({
         Draft email
       </Button>
       {clientId && <PauseClientButton clientId={clientId} clientName={clientName} compact />}
+      <SnoozeItemButton followUpId={followUpId} />
       <Button variant="ghost" size="sm" onClick={markComplete} disabled={isPending}>
         <CheckCircle className="h-4 w-4 text-success" />
       </Button>
