@@ -1,9 +1,31 @@
 # What's New in Duebird — in plain English
 
-_Last updated: July 27, 2026_
+_Last updated: July 28, 2026_
 
 Duebird is your assistant that automatically chases clients who owe you money.
 Here are the recent changes, in plain English with no technical jargon — newest first.
+
+## Late July 2026 — snooze a single reminder
+
+### "Snooze" a follow-up until you're ready
+
+**The problem:** Sometimes one specific reminder just isn't for today — a client asked for a
+few days, or you know you'll deal with it next week. Skipping it only clears it until tomorrow,
+and pausing the client silences *everything* for them. There was no "just this one, just for a
+bit" option.
+
+**What's new:** Every item in your follow-up list now has a **Snooze** button. Push it off for
+**3 days, 1 week, or a date you pick** — that one item disappears from your list and comes back
+on its own on the day you chose, marked "snoozed on {date}." Everything else for that client
+stays exactly as it was.
+
+- It's smarter than a plain reminder: if the unpaid invoice gets **more overdue** while it's
+  snoozed, it comes back at a **higher priority**, not the old one — so snoozing never quietly
+  lets a debt go cold.
+- Snoozed items are kept out of your dashboard's "due today" count **and** your Monday summary
+  email, so those numbers always reflect what's actually on your plate.
+- Each item keeps a little **History** you can expand to see when it was snoozed and brought
+  back, and there's a **"Bring back now"** button if you change your mind.
 
 ## Late July 2026 — imports, a weekly summary, and unsubscribes
 

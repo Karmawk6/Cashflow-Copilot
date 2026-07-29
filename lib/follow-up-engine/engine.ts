@@ -126,6 +126,34 @@ export function isClientPaused(pausedUntil: string | null | undefined, now = new
 }
 
 // =============================================================================
+// PER-ITEM SNOOZE (Item 15): is this follow-up currently snoozed?
+// Same shape/rationale as isClientPaused but at the follow-up-event grain — a
+// read-time check keeps the time read out of render and needs no cron to
+// resurface. A non-null snoozed_until in the past means "was snoozed, now back".
+// =============================================================================
+export function isSnoozed(snoozedUntil: string | null | undefined, now = new Date()): boolean {
+  return !!snoozedUntil && new Date(snoozedUntil).getTime() > now.getTime()
+}
+
+/**
+ * Escalation-on-resurface: a snoozed item must reappear at whatever priority it
+ * would have climbed to while it was away. The event's own `priority` is a
+ * frozen snapshot from queue time; the live invoice/proposal priority (already
+ * refreshed by syncOrgWorkState before the follow-ups page fetches) is the
+ * current tier. For an item that has ever been snoozed, show the higher of the
+ * two so escalation is never suppressed. Items with no backing invoice/proposal
+ * (ghosted check-ins) keep the frozen value.
+ */
+export function effectivePriority(
+  eventPriority: Priority,
+  wasSnoozed: boolean,
+  livePriority: Priority | null | undefined
+): Priority {
+  if (!wasSnoozed || !livePriority) return eventPriority
+  return priorityRank(livePriority) > priorityRank(eventPriority) ? livePriority : eventPriority
+}
+
+// =============================================================================
 // GHOSTED LEAD: needs follow-up?
 // =============================================================================
 export function clientIsGhosted(
@@ -238,7 +266,7 @@ export function computeDashboardSummary(params: {
   invoices: Array<{ amount: number; amount_paid: number; due_date: string; status: InvoiceStatus }>
   proposals: Array<{ amount: number; sent_date: string | null; status: ProposalStatus; follow_up_cadence_days: number; last_follow_up_date: string | null }>
   clients: Array<{ status: string; last_contact_date: string | null }>
-  followUps: Array<{ due_date: string | null; status: string }>
+  followUps: Array<{ due_date: string | null; status: string; snoozed_until?: string | null }>
 }): DashboardSummary {
   const now = new Date()
   // Date-only boundaries so an invoice due today is "at risk", not overdue
@@ -268,6 +296,9 @@ export function computeDashboardSummary(params: {
 
   const followUpsDueToday = params.followUps.filter((fu) => {
     if (fu.status !== 'pending') return false
+    // A snoozed item is still pending but deliberately out of the working queue —
+    // don't count it as due today until it resurfaces.
+    if (isSnoozed(fu.snoozed_until, now)) return false
     if (!fu.due_date) return false
     const due = new Date(fu.due_date)
     return due <= now

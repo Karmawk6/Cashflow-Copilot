@@ -153,6 +153,11 @@ CREATE TABLE IF NOT EXISTS follow_up_events (
   priority TEXT DEFAULT 'medium' CHECK (priority IN ('low', 'medium', 'high', 'critical')),
   due_date TIMESTAMPTZ,
   sent_at TIMESTAMPTZ,
+  -- Item 15 per-item snooze: hidden from the queue while snoozed_until is in the
+  -- future (read-time check, no new status value), resurfaces automatically once
+  -- it passes. snoozed_at drives the "Snoozed on {date}" marker on return.
+  snoozed_until TIMESTAMPTZ,
+  snoozed_at TIMESTAMPTZ,
   email_subject TEXT,
   email_body TEXT,
   notes TEXT,
@@ -538,5 +543,6 @@ CREATE INDEX IF NOT EXISTS idx_invoices_status ON invoices(status);
 CREATE INDEX IF NOT EXISTS idx_invoices_due_date ON invoices(due_date);
 CREATE INDEX IF NOT EXISTS idx_follow_up_events_org ON follow_up_events(organization_id);
 CREATE INDEX IF NOT EXISTS idx_follow_up_events_status ON follow_up_events(status);
+CREATE INDEX IF NOT EXISTS idx_follow_up_events_snoozed ON follow_up_events(snoozed_until) WHERE snoozed_until IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_activities_org ON activities(organization_id);
 CREATE INDEX IF NOT EXISTS idx_activities_created ON activities(created_at DESC);

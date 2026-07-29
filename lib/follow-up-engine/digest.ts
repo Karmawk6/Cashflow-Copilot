@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, InvoiceStatus } from '@/types/database'
-import { isPastDue } from './engine'
+import { isPastDue, isSnoozed } from './engine'
 import { renderDigestEmail } from '@/lib/email/digest-template'
 import { sendEmail } from '@/lib/email/send'
 
@@ -19,7 +19,7 @@ export interface WeeklyDigestInput {
   /** Follow-up outcome activities (any window — this filters to the last 7 days). */
   activities: Array<{ type: string; created_at: string }>
   /** Pending follow-up events currently in the queue. */
-  pendingFollowUps: Array<{ client_id: string | null; due_date: string | null; created_at: string }>
+  pendingFollowUps: Array<{ client_id: string | null; due_date: string | null; created_at: string; snoozed_until?: string | null }>
   /** company_name by client id, for naming stale queue items. */
   clientNamesById: Record<string, string>
   now?: Date
@@ -50,6 +50,12 @@ export function computeWeeklyDigest({
 }: WeeklyDigestInput): WeeklyDigest {
   const weekAgo = new Date(now.getTime() - WEEK_MS)
 
+  // Snoozed items are deliberately out of the working queue — they must not be
+  // named as stale or counted as due today (they'd otherwise be emailed on
+  // Monday, contradicting "snoozed = off my plate"). Same exclusion the
+  // dashboard count applies.
+  const queue = pendingFollowUps.filter((f) => !isSnoozed(f.snoozed_until, now))
+
   // Collected = invoices marked paid within the last 7 days (paid_at is stamped
   // only on the transition into 'paid', so this is fully-paid invoices).
   const collected = invoices.filter(
@@ -70,7 +76,7 @@ export function computeWeeklyDigest({
   const followUpsSkipped = recent.filter((a) => a.type === 'followup_skipped').length
 
   // Stale queue = pending items created more than 7 days ago. Name them (cap 5).
-  const stale = pendingFollowUps
+  const stale = queue
     .filter((f) => new Date(f.created_at) < weekAgo)
     .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime())
   const staleNames = stale.map((f) => (f.client_id && clientNamesById[f.client_id]) || 'A client')
@@ -78,7 +84,7 @@ export function computeWeeklyDigest({
   const staleOverflow = Math.max(0, staleNames.length - STALE_CAP)
 
   // Today's queue = pending items due now or earlier.
-  const todaysQueueCount = pendingFollowUps.filter(
+  const todaysQueueCount = queue.filter(
     (f) => f.due_date != null && new Date(f.due_date) <= now
   ).length
 
@@ -145,7 +151,7 @@ export async function sendWeeklyDigestForOrg(
         .gte('created_at', weekAgoIso),
       supabase
         .from('follow_up_events')
-        .select('client_id, due_date, created_at')
+        .select('client_id, due_date, created_at, snoozed_until')
         .eq('organization_id', org.id)
         .eq('status', 'pending'),
       supabase.from('clients').select('id, company_name').eq('organization_id', org.id),

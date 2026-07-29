@@ -48,6 +48,10 @@ test.describe('weekly digest (item 13)', () => {
         // two fresh items due today → today's queue = 2
         { client_id: 'c1', due_date: iso('2026-07-27'), created_at: iso('2026-07-26') },
         { client_id: 'c2', due_date: iso('2026-07-26'), created_at: iso('2026-07-26') },
+        // snoozed item: stale AND due today, but out on snooze → must be excluded
+        // from both the stale names/overflow and today's count (Item 15). If it
+        // leaked through, staleOverflow would be 2 and todaysQueueCount 3.
+        { client_id: 'c3', due_date: iso('2026-07-27'), created_at: iso('2026-07-09'), snoozed_until: iso('2026-08-01') },
       ],
       clientNamesById: { c1: 'Acme', c2: 'Beta', c3: 'Gamma', c4: 'Delta', c5: 'Epsilon' },
     })
