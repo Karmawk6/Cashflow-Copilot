@@ -169,6 +169,8 @@ export interface Organization {
   slug: string
   owner_id: string
   business_type: 'consulting' | 'agency' | 'freelance' | 'cdfi'
+  // Free-form workspace settings JSONB. Typed via OrgSettings — read with
+  // `parseOrgSettings(org.settings)` rather than casting Json inline.
   settings: Json
   min_days_between_contacts: number
   // Physical mailing address (CAN-SPAM). Required before commercial email sends.
@@ -176,6 +178,27 @@ export interface Organization {
   quickbooks_sync_enabled: boolean
   created_at: string
   updated_at: string
+}
+
+/** Shape of the `organizations.settings` JSONB (all keys optional). Only owners
+ *  can write it (RLS), so every write goes through a server action. */
+export interface OrgSettings {
+  // Workspace-level default payment link (item 16 onboarding step 2).
+  default_payment_link?: string | null
+  onboarding?: {
+    // Stamped on the owner's first visit to /templates (step 3).
+    templates_reviewed_at?: string | null
+    // Stamped on manual dismiss or auto-complete — hides the checklist for good.
+    dismissed_at?: string | null
+    dismissed_reason?: 'completed' | 'dismissed'
+  }
+}
+
+/** Narrow the raw `settings` Json to OrgSettings, tolerating null/non-object. */
+export function parseOrgSettings(settings: Json | null | undefined): OrgSettings {
+  return settings && typeof settings === 'object' && !Array.isArray(settings)
+    ? (settings as OrgSettings)
+    : {}
 }
 
 export interface Profile {

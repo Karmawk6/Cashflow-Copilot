@@ -25,6 +25,7 @@ Demo mode uses template-based AI email drafts (no OpenAI key needed) and logs em
 ## Features
 
 - Dashboard: money at risk, overdue invoices, stale proposals, follow-ups due
+- **First-run onboarding checklist**: a dismissible dashboard card for new workspaces with four setup steps (add clients, add a payment link, review templates, send your first follow-up) that auto-complete from real workspace state — no manual checkboxes — and deep-link to each screen; owner-only, and hides for good once all four are done or it's dismissed
 - Full CRUD for Clients, Proposals, Invoices
 - Recurring schedules (retainers / payment plans) that auto-generate invoices via the daily cron
 - Follow-up engine with priority scoring (low → critical based on age + amount) and manual priority overrides
