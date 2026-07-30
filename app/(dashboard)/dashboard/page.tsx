@@ -1,8 +1,11 @@
 import Link from 'next/link'
 import { requireOrgOrRedirect } from '@/lib/supabase/guards'
+import { getUser } from '@/lib/supabase/server'
 import { syncOrgWorkState } from '@/lib/follow-up-engine/sync'
 import { computeDashboardSummary, isPastDue, isClientPaused } from '@/lib/follow-up-engine/engine'
 import { formatCurrency, daysAgo } from '@/lib/utils'
+import { parseOrgSettings } from '@/types/database'
+import { OnboardingChecklist, type OnboardingStep } from '@/components/dashboard/onboarding-checklist'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { ProposalStatusBadge } from '@/components/shared/status-badge'
 import { PriorityBadge } from '@/components/shared/priority-badge'
@@ -26,19 +29,68 @@ export default async function DashboardPage() {
   // Bring overdue status & priorities up to date before fetching what we show
   await syncOrgWorkState(supabase, org.id)
 
+  // First-run onboarding checklist (item 16): owner-only, and only until it's
+  // been dismissed (manually or once all four steps completed).
+  const user = await getUser()
+  const orgSettings = parseOrgSettings(org.settings)
+  const showChecklist =
+    Boolean(user && user.id === org.owner_id) && !orgSettings.onboarding?.dismissed_at
+
   const [
     { data: invoices },
     { data: proposals },
     { data: clients },
     { data: followUps },
     { data: activities },
+    { count: emailSentCount },
+    { count: orgTemplateCount },
   ] = await Promise.all([
     supabase.from('invoices').select('*').eq('organization_id', org.id),
     supabase.from('proposals').select('*, client:clients(company_name, email)').eq('organization_id', org.id),
     supabase.from('clients').select('*').eq('organization_id', org.id),
     supabase.from('follow_up_events').select('*, client:clients(company_name, paused_until), invoice:invoices(invoice_number, amount), proposal:proposals(title, amount)').eq('organization_id', org.id).eq('status', 'pending').order('due_date', { ascending: true }).limit(10),
     supabase.from('activities').select('*').eq('organization_id', org.id).order('created_at', { ascending: false }).limit(8),
+    // Onboarding signals — only queried when the checklist will actually render.
+    showChecklist
+      ? supabase.from('activities').select('id', { count: 'exact', head: true }).eq('organization_id', org.id).eq('type', 'email_sent')
+      : Promise.resolve({ count: 0 }),
+    showChecklist
+      ? supabase.from('email_templates').select('id', { count: 'exact', head: true }).eq('organization_id', org.id)
+      : Promise.resolve({ count: 0 }),
   ])
+
+  const onboardingSteps: OnboardingStep[] = showChecklist
+    ? [
+        {
+          key: 'clients',
+          label: 'Import or add your first clients',
+          hint: 'Bring in the people and companies you invoice.',
+          href: '/clients',
+          done: (clients ?? []).length > 0,
+        },
+        {
+          key: 'payment',
+          label: 'Add your payment link',
+          hint: 'Save your Stripe, PayPal, or pay-page link to your workspace.',
+          href: '/settings',
+          done: Boolean(orgSettings.default_payment_link) || (invoices ?? []).some((i) => Boolean(i.payment_link)),
+        },
+        {
+          key: 'templates',
+          label: 'Review your email templates',
+          hint: 'See what Duebird will send on your behalf, and tweak the tone.',
+          href: '/templates',
+          done: Boolean(orgSettings.onboarding?.templates_reviewed_at) || (orgTemplateCount ?? 0) > 0,
+        },
+        {
+          key: 'followup',
+          label: 'Send your first follow-up',
+          hint: 'Review a drafted reminder and hit send.',
+          href: '/follow-ups',
+          done: (emailSentCount ?? 0) > 0,
+        },
+      ]
+    : []
 
   // Paused clients' follow-ups shouldn't count toward "due today".
   const visibleFollowUps = (followUps ?? []).filter(
@@ -76,6 +128,8 @@ export default async function DashboardPage() {
 
   return (
     <div className="space-y-6">
+      {showChecklist && <OnboardingChecklist steps={onboardingSteps} />}
+
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Dashboard</h1>
         <p className="text-muted-foreground text-sm mt-1">Here&apos;s where your money stands today.</p>

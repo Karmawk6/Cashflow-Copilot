@@ -7,9 +7,11 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
+import { parseOrgSettings } from '@/types/database'
 import type { Organization, Profile, FollowUpRule } from '@/types/database'
 import type { User } from '@supabase/supabase-js'
 import { createClient } from '@/lib/supabase/client'
+import { saveDefaultPaymentLink } from '@/lib/actions/onboarding'
 
 interface SettingsFormProps {
   user: User
@@ -54,7 +56,10 @@ export function SettingsForm({ user, profile, org, followUpRules }: SettingsForm
           business_address: (form.get('business_address') as string)?.trim() || null,
         })
         .eq('id', org.id)
-      if (error) toast.error('Failed to save')
+      // The default payment link lives in the settings JSONB (owner-only, RLS),
+      // so it goes through a server action that read-merge-writes.
+      const linkResult = await saveDefaultPaymentLink((form.get('default_payment_link') as string) ?? '')
+      if (error || linkResult?.error) toast.error(linkResult?.error ?? 'Failed to save')
       else toast.success('Organization updated')
     })
   }
@@ -143,6 +148,20 @@ export function SettingsForm({ user, profile, org, followUpRules }: SettingsForm
               <div className="space-y-1.5">
                 <Label>Business type</Label>
                 <Input value={org.business_type} disabled className="capitalize" />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="default_payment_link">Default payment link</Label>
+                <Input
+                  id="default_payment_link"
+                  name="default_payment_link"
+                  type="url"
+                  defaultValue={parseOrgSettings(org.settings).default_payment_link ?? ''}
+                  placeholder="https://pay.stripe.com/..."
+                />
+                <p className="text-xs text-muted-foreground">
+                  Your Stripe, PayPal, or pay-page link. Add it here to finish that step of
+                  your setup checklist; you can still set a different link on any individual invoice.
+                </p>
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="min_days_between_contacts">Minimum days between emails to the same client</Label>

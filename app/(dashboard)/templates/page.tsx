@@ -1,9 +1,12 @@
 import { requireOrgOrRedirect } from '@/lib/supabase/guards'
+import { getUser } from '@/lib/supabase/server'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { EmptyState } from '@/components/shared/empty-state'
 import { TemplateEditor } from '@/components/templates/template-editor'
+import { MarkTemplatesReviewed } from '@/components/templates/mark-reviewed'
 import { Mail } from 'lucide-react'
+import { parseOrgSettings } from '@/types/database'
 import type { EmailTemplateType, EmailTone } from '@/types/database'
 
 export const metadata = { title: 'Email Templates' }
@@ -25,6 +28,7 @@ const toneLabels: Record<EmailTone, string> = {
 
 export default async function TemplatesPage() {
   const { supabase, org } = await requireOrgOrRedirect('/onboarding')
+  const user = await getUser()
 
   const { data: templates } = await supabase
     .from('email_templates')
@@ -33,8 +37,14 @@ export default async function TemplatesPage() {
     .order('is_default', { ascending: false })
     .order('name', { ascending: true })
 
+  // Owner visiting templates for the first time completes onboarding step 3.
+  const markReviewed =
+    Boolean(user && user.id === org.owner_id) &&
+    !parseOrgSettings(org.settings).onboarding?.templates_reviewed_at
+
   return (
     <div className="space-y-6">
+      {markReviewed && <MarkTemplatesReviewed />}
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Email Templates</h1>

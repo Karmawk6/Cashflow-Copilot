@@ -1,9 +1,37 @@
 # What's New in Duebird — in plain English
 
-_Last updated: July 28, 2026_
+_Last updated: July 29, 2026_
 
 Duebird is your assistant that automatically chases clients who owe you money.
 Here are the recent changes, in plain English with no technical jargon — newest first.
+
+## Late July 2026 — a setup checklist for new accounts
+
+### A guided "get started" card on your dashboard
+
+**The problem:** A brand-new Duebird account opens to a dashboard full of zeroes, with no
+obvious first move. The handful of things that actually get you to value — adding your
+clients, saving a payment link, seeing the emails Duebird will send, and sending that first
+follow-up — were spread across different screens.
+
+**What's new:** New workspaces now see a friendly **checklist card** at the top of the
+dashboard with four steps:
+
+1. **Import or add your first clients**
+2. **Add your payment link**
+3. **Review your email templates**
+4. **Send your first follow-up**
+
+- **Each step ticks itself off** the moment you've actually done it — there are no boxes to
+  check by hand. Add a client and step one is done; save a payment link in Settings and step
+  two is done; and so on.
+- **Every step is a shortcut** — click it to jump straight to the right screen.
+- A little **progress bar** shows how far along you are, and once all four are done the card
+  gives you a quick "you're all set" and **disappears for good**. Prefer to skip it? There's
+  an **X** to dismiss it, and it won't come back.
+
+_Founder note:_ the card only shows to the workspace owner (the person setting things up), and
+it's a place to save a **default payment link** for your workspace, right from Settings.
 
 ## Late July 2026 — snooze a single reminder
 
