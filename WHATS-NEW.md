@@ -1,9 +1,31 @@
 # What's New in Duebird — in plain English
 
-_Last updated: July 29, 2026_
+_Last updated: August 2, 2026_
 
 Duebird is your assistant that automatically chases clients who owe you money.
 Here are the recent changes, in plain English with no technical jargon — newest first.
+
+## Early August 2026 — close your account whenever you want
+
+### A "Delete account" button in Settings
+
+**The problem:** There was no self-serve way to close a Duebird account. If you wanted to
+leave, you had to ask us to do it for you — and our privacy policy already promised you could
+delete your account yourself.
+
+**What's new:** Settings now has a **Danger zone** at the bottom with a **Delete account**
+button. It permanently deletes your account and **everything** in your workspace — clients,
+proposals, invoices, and follow-ups — in one go. Because it can't be undone, we make you
+**type `DELETE`** to confirm first. Once it's done, you're signed out and sent back to the
+login screen with a note confirming the deletion.
+
+- **Only the workspace owner** sees it — a single teammate can't wipe the whole team's data.
+- If you still have **teammates**, the button is **switched off** until you remove them first
+  (in Settings → Team). Deleting the workspace erases the shared data for everyone, so we don't
+  let it happen by surprise while others are still relying on it.
+
+_Founder note:_ deleting your account frees up your email to sign up fresh later if you ever
+want to come back.
 
 ## Late July 2026 — a setup checklist for new accounts
 

@@ -41,6 +41,7 @@ Demo mode uses template-based AI email drafts (no OpenAI key needed) and logs em
 - **QuickBooks Online sync** (pilots, feature-flagged): one-way read-only import of invoices, with a customer-matching review screen; imported invoices are read-only in Duebird
 - Email templates (per-type + custom)
 - Multi-user workspaces: owners invite teammates by email and can remove members from Settings → Team
+- **Delete your account**: the workspace owner can permanently delete their account and entire workspace (clients, proposals, invoices, follow-ups) from Settings → Danger zone, behind a type-`DELETE` confirmation; blocked while teammates remain (remove them first), and the session is signed out to the login screen on completion
 - Invite-only signup gated by an `approved_emails` allowlist, managed from a **founder-only in-app admin page** (`/admin`) with an audit trail
 - Activity log
 - Analytics: recovered revenue, win rate, avg payment speed

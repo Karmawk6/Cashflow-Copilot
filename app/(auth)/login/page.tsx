@@ -29,6 +29,10 @@ const notices: AuthNotices = {
     text: 'Password updated — sign in with your new password.',
     tone: 'info',
   },
+  account_deleted: {
+    text: 'Your account and workspace have been permanently deleted.',
+    tone: 'info',
+  },
 }
 
 export default function LoginPage() {

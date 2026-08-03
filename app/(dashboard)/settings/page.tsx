@@ -11,6 +11,7 @@ import { QuickbooksReview } from '@/components/settings/quickbooks-review'
 import { quickbooksConfigured } from '@/lib/quickbooks/oauth'
 import { CsvImport } from '@/components/shared/csv-import'
 import { DemoSeedButton } from '@/components/shared/demo-seed-button'
+import { DeleteAccountCard } from '@/components/settings/delete-account-card'
 
 export const metadata = { title: 'Settings' }
 
@@ -126,6 +127,9 @@ export default async function SettingsPage() {
       )}
       <CsvImport />
       <DemoSeedButton />
+      {org && isOwner && (
+        <DeleteAccountCard hasTeammates={(members ?? []).some((m) => m.id !== org.owner_id)} />
+      )}
     </div>
   )
 }
