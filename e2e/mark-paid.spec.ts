@@ -83,11 +83,11 @@ test.describe('mark-paid cancels reminders (item 7)', () => {
     await dialog.getByRole('button', { name: 'Draft', exact: true }).click()
     await expect(dialog.getByText('Subject')).toBeVisible()
 
-    // formatCurrency renders whole-dollar amounts ($600, $1,000). Chase the
+    // formatCurrency renders two decimals ($600.00, $1,000.00). Chase the
     // outstanding balance, never the original full amount.
     const bodyText = await dialog.locator('textarea').inputValue()
-    expect(bodyText).toContain('$600')
-    expect(bodyText).not.toContain('$1,000')
+    expect(bodyText).toContain('$600.00')
+    expect(bodyText).not.toContain('$1,000.00')
   })
 
   test('cancelling an invoice clears its queued reminder too', async () => {
