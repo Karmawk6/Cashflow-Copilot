@@ -31,7 +31,7 @@ export function renderDigestEmail({ orgName, digest, appUrl }: RenderDigestParam
     ``,
     `Follow-ups last week: ${digest.followUpsCompleted} handled, ${digest.followUpsSkipped} skipped`,
     `Today's follow-up queue: ${plural(digest.todaysQueueCount, 'item')}`,
-    `${appUrl}/follow-ups`,
+    `${appUrl}/inbox`,
     ``,
   ]
 

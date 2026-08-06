@@ -374,6 +374,11 @@ export type EmailTemplateType =
   | 'final_nudge'
   | 'ghosted_checkin'
   | 'payment_upcoming'
+  // Compose-only situations (no saved template / DB CHECK row). 'new_invoice'
+  // announces a freshly issued invoice (transactional). 'general' is a freeform
+  // one-off note — gated as commercial since we can't inspect its content.
+  | 'new_invoice'
+  | 'general'
 
 export type EmailTone = 'friendly' | 'professional' | 'firm'
 
@@ -485,6 +490,9 @@ export interface EmailContext {
   sentDate?: string | null
   daysOverdue?: number
   paymentLink?: string | null
+  // Freeform "what do you want to say" — only the AI drafting path reads it, to
+  // steer a 'general' (Other) email. Ignored by saved-template drafting.
+  instruction?: string
   // Entity ids let the send route stamp last_contact / last_reminder timestamps
   // and attribute the activity. Not used for drafting.
   clientId?: string

@@ -17,6 +17,8 @@ interface GenerateEmailParams {
   paymentLink?: string | null
   businessType?: string
   senderName?: string
+  /** Freeform steer for what the email should say — used by the 'general' (Other) situation. */
+  instruction?: string
 }
 
 const toneGuide: Record<EmailTone, string> = {
@@ -33,6 +35,10 @@ const typePrompt: Record<EmailTemplateType, string> = {
   ghosted_checkin: 'checking in with a prospect or client who has gone quiet after previous communication',
   payment_upcoming:
     'sending a courtesy heads-up that a recurring payment (retainer or installment) is coming due soon — the client is NOT late, so the tone should be light and appreciative, never pushy',
+  new_invoice:
+    'notifying a client that a new invoice has just been issued and is ready to pay — this is the first time they are seeing it, so introduce it clearly and make it easy to pay',
+  general:
+    "writing a one-off, general email to a client — follow the sender's instructions below for what to say, and keep it warm and professional",
 }
 
 export async function generateEmail(params: GenerateEmailParams): Promise<{ subject: string; body: string }> {
@@ -59,16 +65,16 @@ export async function generateEmail(params: GenerateEmailParams): Promise<{ subj
     params.senderName ? `Sender: ${params.senderName}` : null,
   ].filter(Boolean).join('\n')
 
-  const prompt = `You are helping a ${params.businessType ?? 'consultant'} write a follow-up email.
+  const prompt = `You are helping a ${params.businessType ?? 'consultant'} write a client email.
 
 Situation: ${typePrompt[params.type]}
-
+${params.instruction ? `\nWhat the sender specifically wants to say:\n${params.instruction}\n` : ''}
 Context:
 ${contextLines}
 
 Tone: ${toneGuide[params.tone]}
 
-Write a concise, ${params.tone} follow-up email.
+Write a concise, ${params.tone} email.
 
 Requirements:
 - Sound like a real human wrote it, not a template
@@ -127,6 +133,14 @@ function generateDemoEmail(params: GenerateEmailParams): { subject: string; body
     payment_upcoming: {
       subject: `Upcoming payment: Invoice ${params.invoiceNumber ?? '#'}${params.dueDate ? ` due ${formatDateLong(params.dueDate, { year: false })}` : ''}`,
       body: `Hi ${params.clientName},\n\nJust a friendly heads-up that your next payment of ${amountStr} (Invoice ${params.invoiceNumber ?? '#'}) is coming up${params.dueDate ? `, due ${formatDateLong(params.dueDate, { year: false })}` : ''}.\n\nIf your payment is already on the way, no action is needed — thank you! Otherwise, you can arrange it at your convenience.${params.paymentLink ? `\n\nYou can pay securely here: ${params.paymentLink}` : ''}\n\nThanks as always,\n${params.senderName ?? 'Your Name'}`,
+    },
+    new_invoice: {
+      subject: `New invoice ${params.invoiceNumber ?? '#'}${params.amount ? ` — ${formatCurrency(params.amount, params.currency)}` : ''}`,
+      body: `Hi ${params.clientName},\n\nI've just issued Invoice ${params.invoiceNumber ?? '#'}${params.amount ? ` for ${formatCurrency(params.amount, params.currency)}` : ''}${params.dueDate ? `, due ${formatDateLong(params.dueDate, { year: false })}` : ''}.\n\n${params.paymentLink ? `You can review and pay it securely here: ${params.paymentLink}\n\n` : ''}Please let me know if you have any questions — happy to help.\n\nThanks,\n${params.senderName ?? 'Your Name'}`,
+    },
+    general: {
+      subject: params.instruction ? params.instruction.slice(0, 60) : `A quick note`,
+      body: `Hi ${params.clientName},\n\n${params.instruction ?? 'I wanted to reach out with a quick note.'}\n\nBest,\n${params.senderName ?? 'Your Name'}`,
     },
   }
 

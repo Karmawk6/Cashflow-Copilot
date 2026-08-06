@@ -2,17 +2,19 @@ import type { EmailTemplateType } from '@/types/database'
 
 // =============================================================================
 // CAN-SPAM CLASSIFICATION
-// Proposal nudges and ghosted-lead check-ins are commercial email and need
-// CAN-SPAM treatment (physical address + unsubscribe). Everything else here —
-// invoice reminders (incl. second/final) and pre-due payment heads-ups — is
-// transactional/relationship content and does not.
+// Proposal nudges, ghosted-lead check-ins, and freeform "Other" (general)
+// compose emails are commercial email and need CAN-SPAM treatment (physical
+// address + unsubscribe). 'general' is gated conservatively because its content
+// is user-authored and can't be classified. Everything else here — invoice
+// reminders (incl. second/final), new-invoice notices, and pre-due payment
+// heads-ups — is transactional/relationship content and does not.
 //
 // This is a COMPLIANCE AID that trusts the sender (a workspace owner emailing
 // their own clients through their own account), NOT a security boundary — the
 // email `type` originates client-side. Don't treat it as one.
 // =============================================================================
 
-const COMMERCIAL_TYPES: readonly EmailTemplateType[] = ['proposal_followup', 'ghosted_checkin']
+const COMMERCIAL_TYPES: readonly EmailTemplateType[] = ['proposal_followup', 'ghosted_checkin', 'general']
 
 export function isCommercialEmail(type: EmailTemplateType | undefined | null): boolean {
   return type != null && COMMERCIAL_TYPES.includes(type)

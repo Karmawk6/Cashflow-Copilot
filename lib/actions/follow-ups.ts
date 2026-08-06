@@ -32,7 +32,7 @@ export async function updateFollowUpStatusAction(id: string, status: FollowUpEve
     description: `Follow-up marked as ${status}`,
   })
 
-  revalidatePath('/follow-ups')
+  revalidatePath('/inbox')
   revalidatePath('/dashboard')
   return { success: true }
 }
@@ -81,7 +81,7 @@ export async function snoozeFollowUpAction(id: string, snoozedUntil: string, pre
     metadata: { snoozed_until: until.toISOString(), snoozed_at: snoozedAt, days, preset: preset ?? null },
   })
 
-  revalidatePath('/follow-ups')
+  revalidatePath('/inbox')
   revalidatePath('/dashboard')
   return { success: true }
 }
@@ -118,7 +118,7 @@ export async function unsnoozeFollowUpAction(id: string) {
     description: `Brought snoozed follow-up${company ? ` for ${company}` : ''} back to the queue`,
   })
 
-  revalidatePath('/follow-ups')
+  revalidatePath('/inbox')
   revalidatePath('/dashboard')
   return { success: true }
 }
@@ -135,7 +135,7 @@ export async function updateFollowUpPriorityAction(id: string, priority: Priorit
 
   if (error) return { error: error.message }
 
-  revalidatePath('/follow-ups')
+  revalidatePath('/inbox')
   revalidatePath('/dashboard')
   return { success: true }
 }
@@ -148,7 +148,7 @@ export async function runFollowUpEngineAction() {
   // stays cron-owned) — keeps status fresh, respects pauses, and dedups.
   const { created } = await sweepOrg(supabase, org.id)
 
-  revalidatePath('/follow-ups')
+  revalidatePath('/inbox')
   revalidatePath('/dashboard')
   return { created }
 }
