@@ -1,9 +1,22 @@
 # What's New in Duebird — in plain English
 
-_Last updated: August 2, 2026_
+_Last updated: August 5, 2026_
 
 Duebird is your assistant that automatically chases clients who owe you money.
 Here are the recent changes, in plain English with no technical jargon — newest first.
+
+## Early August 2026 — amounts now show the exact cents
+
+### No more rounding on dollar amounts
+
+**The problem:** Amounts were being rounded to whole dollars everywhere they showed up —
+including in the payment reminders we email your clients. So a `$235.45` invoice went out
+saying `$235`, and a `$999.99` one could even read as `$1,000`. The correct amount was always
+stored safely; only the *display* was dropping the cents.
+
+**What's new:** Every dollar amount now shows to the exact cent — `$235.45`, `$750.00`,
+`$1,000.00` — across your dashboard, invoices, the weekly digest, and the reminder emails your
+clients receive. Nothing about your data changed; the numbers just read correctly now.
 
 ## Early August 2026 — close your account whenever you want
 
