@@ -7,7 +7,7 @@ const titles: [string, string][] = [
   ['/clients', 'Clients'],
   ['/proposals', 'Proposals'],
   ['/invoices', 'Invoices'],
-  ['/follow-ups', 'Follow-Ups'],
+  ['/inbox', 'Inbox'],
   ['/templates', 'Templates'],
   ['/analytics', 'Analytics'],
   ['/settings', 'Settings'],

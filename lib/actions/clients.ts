@@ -81,7 +81,7 @@ export async function deleteClientAction(id: string) {
 }
 
 function revalidateClientSurfaces(id: string) {
-  revalidatePath('/follow-ups')
+  revalidatePath('/inbox')
   revalidatePath('/clients')
   revalidatePath(`/clients/${id}`)
   revalidatePath('/dashboard')

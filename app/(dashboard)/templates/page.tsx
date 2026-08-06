@@ -18,6 +18,10 @@ const typeLabels: Record<EmailTemplateType, string> = {
   final_nudge: 'Final Nudge',
   ghosted_checkin: 'Ghosted Check-In',
   payment_upcoming: 'Upcoming Payment',
+  // Compose-only situations — no saved templates exist for these, but the map
+  // must stay exhaustive over EmailTemplateType.
+  new_invoice: 'New Invoice',
+  general: 'General',
 }
 
 const toneLabels: Record<EmailTone, string> = {

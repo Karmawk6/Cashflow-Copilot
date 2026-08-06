@@ -129,7 +129,7 @@ export async function updateInvoiceAction(id: string, _prevState: ActionState, f
   // the queue and dashboard so they drop immediately, not next sweep.
   revalidatePath('/invoices')
   revalidatePath(`/invoices/${id}`)
-  revalidatePath('/follow-ups')
+  revalidatePath('/inbox')
   revalidatePath('/dashboard')
   redirect(`/invoices/${id}`)
 }
@@ -189,7 +189,7 @@ export async function markInvoicePaidAction(id: string) {
   // the DB trigger — refresh the queue so they vanish without a sweep.
   revalidatePath('/invoices')
   revalidatePath(`/invoices/${id}`)
-  revalidatePath('/follow-ups')
+  revalidatePath('/inbox')
   revalidatePath('/dashboard')
   return { success: true }
 }
@@ -227,7 +227,7 @@ export async function deleteInvoiceAction(id: string) {
   })
 
   revalidatePath('/invoices')
-  revalidatePath('/follow-ups')
+  revalidatePath('/inbox')
   revalidatePath('/dashboard')
   redirect('/invoices')
 }

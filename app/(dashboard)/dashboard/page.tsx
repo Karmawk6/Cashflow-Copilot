@@ -86,7 +86,7 @@ export default async function DashboardPage() {
           key: 'followup',
           label: 'Send your first follow-up',
           hint: 'Review a drafted reminder and hit send.',
-          href: '/follow-ups',
+          href: '/inbox',
           done: (emailSentCount ?? 0) > 0,
         },
       ]

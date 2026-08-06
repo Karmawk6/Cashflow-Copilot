@@ -93,7 +93,7 @@ test.describe('first-run onboarding checklist (item 16)', () => {
     await expect(page.getByRole('link', { name: /Import or add your first clients/ })).toHaveAttribute('href', '/clients')
     await expect(page.getByRole('link', { name: /Add your payment link/ })).toHaveAttribute('href', '/settings')
     await expect(page.getByRole('link', { name: /Review your email templates/ })).toHaveAttribute('href', '/templates')
-    await expect(page.getByRole('link', { name: /Send your first follow-up/ })).toHaveAttribute('href', '/follow-ups')
+    await expect(page.getByRole('link', { name: /Send your first follow-up/ })).toHaveAttribute('href', '/inbox')
 
     // Step 1 — add a client.
     await admin

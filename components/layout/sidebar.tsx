@@ -7,7 +7,7 @@ import {
   Users,
   FileText,
   Receipt,
-  Bell,
+  Inbox,
   Mail,
   BarChart3,
   Settings,
@@ -31,7 +31,7 @@ const navGroups: { label: string | null; items: NavItem[] }[] = [
       { href: '/clients', icon: Users, label: 'Clients' },
       { href: '/proposals', icon: FileText, label: 'Proposals' },
       { href: '/invoices', icon: Receipt, label: 'Invoices' },
-      { href: '/follow-ups', icon: Bell, label: 'Follow-Ups' },
+      { href: '/inbox', icon: Inbox, label: 'Inbox' },
     ],
   },
   {

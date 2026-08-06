@@ -5,6 +5,38 @@ _Last updated: August 5, 2026_
 Duebird is your assistant that automatically chases clients who owe you money.
 Here are the recent changes, in plain English with no technical jargon — newest first.
 
+## Early August 2026 — the Inbox: draft and send emails to any client
+
+### "Follow-Ups" is now your Inbox
+
+**The problem:** You could only draft an email when Duebird put an item in your queue — an
+overdue invoice, a stale proposal. If you just wanted to email a client directly — a reminder
+about a specific invoice, a heads-up about a new one, or a quick note — there was no way to
+start one yourself from inside Duebird.
+
+**What's new:** The **Follow-Ups** page is now your **Inbox**. It keeps everything you had —
+your priority-sorted follow-up queue lives on the **Follow-ups** tab, unchanged — and adds:
+
+- A **"Draft email" button** that lets you start an email to *any* client from scratch. It
+  walks you through it: pick **who** it's for, pick **what it's about** (a payment reminder, a
+  new invoice, or anything else), then choose how to write it — **from a saved template**,
+  **write it yourself**, or **let AI draft it** (just tell it what you want to say). Edit
+  anything, then send.
+- A **Sent** tab that lists the emails you've already sent to clients, so you have a record in
+  one place.
+
+A couple of honest notes:
+
+- This is for **sending**. Client replies still land in your own email inbox (that's where your
+  reply-to points), not back inside Duebird — so the Inbox isn't a two-way conversation yet.
+- A freeform "Other" email is treated like marketing under anti-spam law, so it needs your
+  business mailing address on file (Settings) and respects a client's unsubscribe. Payment
+  reminders and new-invoice notices are transactional and always send.
+
+Everything still runs on the same guardrails: it won't let you email a client too often without
+a heads-up, it warns before a firm tone to a reliably on-time payer, and nothing goes out until
+you hit send.
+
 ## Early August 2026 — amounts now show the exact cents
 
 ### No more rounding on dollar amounts
